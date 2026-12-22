@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 
+// Testing only: build with --dart-define=SKIP_AUTH=true to bypass login.
+const _skipAuth = bool.fromEnvironment('SKIP_AUTH');
+
 class RoleSelectionScreen extends StatelessWidget {
   const RoleSelectionScreen({super.key});
 
@@ -146,7 +149,7 @@ class RoleSelectionScreen extends StatelessWidget {
                         label: 'Manufacturer',
                         tag: 'SENDER',
                         description: 'Book shipments, track deliveries\nand manage your logistics end-to-end.',
-                        onTap: () => context.go('/manufacturer/login'),
+                        onTap: () => context.go(_skipAuth ? '/m/home' : '/manufacturer/login'),
                         delay: 350,
                       ),
   
@@ -164,7 +167,7 @@ class RoleSelectionScreen extends StatelessWidget {
                         label: 'Transporter',
                         tag: 'CARRIER',
                         description: 'Accept assignments, dispatch\ntrucks and confirm deliveries.',
-                        onTap: () => context.go('/transporter/login'),
+                        onTap: () => context.go(_skipAuth ? '/t/home' : '/transporter/login'),
                         delay: 450,
                       ),
   
