@@ -120,6 +120,14 @@ class AuthService {
 
   // ── Get current user's profile ────────────────────────────
   static Future<ProfileModel?> getCurrentProfile() async {
+    // Testing only (SKIP_AUTH): a placeholder user so screens open without login.
+    if (const bool.fromEnvironment('SKIP_AUTH')) {
+      return ProfileModel(
+        id: '00000000-0000-0000-0000-000000000000',
+        fullName: 'Demo User',
+        role: 'manufacturer',
+      );
+    }
     final user = _client.auth.currentUser;
     if (user == null) return null;
     return await _getProfile(user.id);
