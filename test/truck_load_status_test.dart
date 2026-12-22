@@ -7,17 +7,17 @@ TruckLoadStatus status(int capacityKg, double weightKg) =>
 void main() {
   test('under capacity shows spare weight', () {
     expect(status(2000, 900).isOver, isFalse);
-    expect(status(2000, 900).label, '45% full · 1,100 kg spare');
+    expect(status(2000, 900).label, 'Under limit · 1,100 kg spare');
   });
 
   test('over capacity shows extra weight', () {
     expect(status(750, 900).isOver, isTrue);
-    expect(status(750, 900).label, 'Too small · 150 kg over');
+    expect(status(750, 900).label, 'Over limit · 150 kg over');
   });
 
   test('a load exactly at capacity fits', () {
     expect(status(1000, 1000).isOver, isFalse);
-    expect(status(1000, 1000).label, '100% full · 0 kg spare');
+    expect(status(1000, 1000).label, 'Under limit · 0 kg spare');
   });
 
   test('zero capacity is not divided by', () {

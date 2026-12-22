@@ -22,9 +22,9 @@ class TruckLoadStatus {
     final kg = NumberFormat.decimalPattern().format(
       (capacityKg - loadKg).abs(),
     );
-    if (isOver) return 'Too small · $kg kg over';
-    final pct = (loadKg / capacityKg * 100).round();
-    return '$pct% full · $kg kg spare';
+    // Same words as the TruckCard in the design system.
+    if (isOver) return 'Over limit · $kg kg over';
+    return 'Under limit · $kg kg spare';
   }
 }
 
@@ -43,7 +43,7 @@ class TruckLoadBadge extends StatelessWidget {
           )
         : status.isOver
         ? (
-            Icons.warning_rounded,
+            Icons.error_rounded,
             AppColors.secondaryRed,
             AppColors.secondaryRed,
           )
