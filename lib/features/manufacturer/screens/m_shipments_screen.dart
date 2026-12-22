@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -21,23 +23,32 @@ class MShipmentsTab extends StatefulWidget {
 class _MShipmentsTabState extends State<MShipmentsTab>
     with SingleTickerProviderStateMixin {
   ProfileModel? _profile;
-  List<ShipmentModel> _all = [];
-  List<ShipmentModel> _filtered = [];
-  bool _loading = true;
-  String _filterStatus = '';
+  final List<ShipmentModel> _items = [];
+  ({int all, int active, int delivered})? _counts;
+  bool _loading = true, _loadingMore = false, _hasMore = false;
+  bool _failed = false;
   String _search = '';
+  int _tab = 0;
+  // Goes up on every reload, so a slow old reply cannot overwrite a newer one.
+  int _request = 0;
+  Timer? _searchDelay;
   late TabController _tabCtrl;
   final _searchCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab;
     _tabCtrl = TabController(
       length: 3,
       vsync: this,
       initialIndex: widget.initialTab,
     );
-    _tabCtrl.addListener(_applyFilter);
+    _tabCtrl.addListener(_onTabChanged);
+    _scrollCtrl.addListener(() {
+      if (_scrollCtrl.position.extentAfter < 400) _loadMore();
+    });
     _load();
   }
 
@@ -46,49 +57,102 @@ class _MShipmentsTabState extends State<MShipmentsTab>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
       _tabCtrl.index = widget.initialTab;
-      _applyFilter();
     }
   }
 
   @override
   void dispose() {
+    _searchDelay?.cancel();
     _tabCtrl.dispose();
     _searchCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    _profile = await AuthService.getCurrentProfile();
-    if (_profile == null) return;
-    final data = await ShipmentService.getManufacturerShipments(_profile!.id);
-    if (mounted) {
+  void _onTabChanged() {
+    if (_tabCtrl.index == _tab) return;
+    _tab = _tabCtrl.index;
+    _load();
+  }
+
+  void _onSearchChanged(String value) {
+    // Wait for a pause in typing before asking the database.
+    _searchDelay?.cancel();
+    _searchDelay = Timer(const Duration(milliseconds: 350), () {
+      _search = value.trim();
+      _load();
+    });
+  }
+
+  Future<List<ShipmentModel>> _fetchPage(int offset) {
+    return ShipmentService.getManufacturerShipmentPage(
+      _profile!.id,
+      offset: offset,
+      activeOnly: _tab == 1,
+      deliveredOnly: _tab == 2,
+      search: _search,
+    );
+  }
+
+  /// Loads the first page. [showLoader] is false for pull-to-refresh, which
+  /// draws its own spinner over the list.
+  Future<void> _load({bool showLoader = true}) async {
+    final request = ++_request;
+    setState(() {
+      _loading = showLoader;
+      _loadingMore = false;
+      _failed = false;
+    });
+    try {
+      _profile ??= await AuthService.getCurrentProfile();
+      if (_profile == null) return;
+      final (counts, page) = await (
+        ShipmentService.getManufacturerShipmentCounts(_profile!.id),
+        _fetchPage(0),
+      ).wait;
+      if (!mounted || request != _request) return;
+      if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
       setState(() {
-        _all = data;
+        _counts = (
+          all: counts.all,
+          active: counts.active,
+          delivered: counts.delivered,
+        );
+        _items
+          ..clear()
+          ..addAll(page);
+        _hasMore = page.length == ShipmentService.shipmentPageSize;
         _loading = false;
-        _applyFilter();
+      });
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _items.clear();
+        _hasMore = false;
+        _loading = false;
+        _failed = true;
       });
     }
   }
 
-  void _applyFilter() {
-    setState(() {
-      var list = [..._all];
-      if (_tabCtrl.index == 1) list = list.where((s) => s.isActive).toList();
-      if (_tabCtrl.index == 2) list = list.where((s) => s.isDelivered).toList();
-      if (_search.isNotEmpty) {
-        list = list
-            .where(
-              (s) =>
-                  s.displayCode.toLowerCase().contains(_search) ||
-                  s.goodsDescription.toLowerCase().contains(_search) ||
-                  s.pickupCity.toLowerCase().contains(_search) ||
-                  s.receiverCity.toLowerCase().contains(_search),
-            )
-            .toList();
-      }
-      _filtered = list;
-    });
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    final request = _request;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _fetchPage(_items.length);
+      if (!mounted || request != _request) return;
+      // A shipment created meanwhile shifts the pages, so skip repeats.
+      final seen = _items.map((s) => s.id).toSet();
+      setState(() {
+        _items.addAll(page.where((s) => !seen.contains(s.id)));
+        _hasMore = page.length == ShipmentService.shipmentPageSize;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() => _loadingMore = false);
+    }
   }
 
   @override
@@ -121,9 +185,9 @@ class _MShipmentsTabState extends State<MShipmentsTab>
             fontWeight: FontWeight.w500,
           ),
           tabs: [
-            Tab(text: 'All (${_all.length})'),
-            Tab(text: 'Active (${_all.where((s) => s.isActive).length})'),
-            Tab(text: 'Delivered (${_all.where((s) => s.isDelivered).length})'),
+            Tab(text: 'All (${_counts?.all ?? 0})'),
+            Tab(text: 'Active (${_counts?.active ?? 0})'),
+            Tab(text: 'Delivered (${_counts?.delivered ?? 0})'),
           ],
         ),
       ),
@@ -135,10 +199,7 @@ class _MShipmentsTabState extends State<MShipmentsTab>
             padding: const EdgeInsets.all(16),
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (v) {
-                _search = v.toLowerCase();
-                _applyFilter();
-              },
+              onChanged: _onSearchChanged,
               decoration: InputDecoration(
                 hintText: 'Search by ID, goods, city...',
                 prefixIcon: const Icon(
@@ -169,7 +230,7 @@ class _MShipmentsTabState extends State<MShipmentsTab>
                 ? const Center(
                     child: TruckLoader(message: 'Loading shipments...'),
                   )
-                : _filtered.isEmpty
+                : _items.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -181,25 +242,50 @@ class _MShipmentsTabState extends State<MShipmentsTab>
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'No shipments found',
+                          _failed
+                              ? 'Could not load shipments'
+                              : 'No shipments found',
                           style: GoogleFonts.inter(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
+                        if (_failed)
+                          TextButton(
+                            onPressed: _load,
+                            child: const Text('Try again'),
+                          ),
                       ],
                     ),
                   )
                 : RefreshIndicator(
                     color: AppColors.primaryAmber,
-                    onRefresh: _load,
+                    onRefresh: () => _load(showLoader: false),
                     child: ListView.separated(
+                      controller: _scrollCtrl,
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(16),
-                      itemCount: _filtered.length,
+                      itemCount: _items.length + (_hasMore ? 1 : 0),
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (_, i) =>
-                          _ShipmentListTile(shipment: _filtered[i]),
+                      itemBuilder: (_, i) {
+                        if (i < _items.length) {
+                          return _ShipmentListTile(shipment: _items[i]);
+                        }
+                        return Center(
+                          child: _loadingMore
+                              ? const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: CircularProgressIndicator(
+                                    color: AppColors.primaryAmber,
+                                  ),
+                                )
+                              : TextButton(
+                                  onPressed: _loadMore,
+                                  child: const Text('Load more'),
+                                ),
+                        );
+                      },
                     ),
                   ),
           ),

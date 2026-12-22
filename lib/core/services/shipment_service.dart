@@ -1,19 +1,93 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/shipment_model.dart';
+import 'query_utils.dart';
 
 class ShipmentService {
   static final _client = Supabase.instance.client;
 
-  // ── Manufacturer: get all shipments ───────────────────────
-  static Future<List<ShipmentModel>> getManufacturerShipments(
+  static const int shipmentPageSize = 20;
+
+  static const List<String> _inTransitStatuses = [
+    'arrived_at_hub',
+    'in_transit_to_receiver',
+    'in_transit_to_transporter',
+  ];
+
+  // ── Manufacturer: every active shipment ───────────────────
+  static Future<List<ShipmentModel>> getActiveManufacturerShipments(
     String userId,
   ) async {
-    final data = await _client
+    final data = await fetchAllRows(
+      (from, to) => _client
+          .from('shipments')
+          .select('*')
+          .eq('manufacturer_id', userId)
+          .not('status', 'in', '(delivered,cancelled)')
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(from, to),
+    );
+    return data.map(ShipmentModel.fromJson).toList();
+  }
+
+  // ── Manufacturer: one page, filtered by the database ──────
+  static Future<List<ShipmentModel>> getManufacturerShipmentPage(
+    String userId, {
+    int offset = 0,
+    int limit = shipmentPageSize,
+    bool activeOnly = false,
+    bool deliveredOnly = false,
+    String search = '',
+  }) async {
+    var query = _client
         .from('shipments')
         .select('*')
-        .eq('manufacturer_id', userId)
-        .order('created_at', ascending: false);
-    return (data as List).map((e) => ShipmentModel.fromJson(e)).toList();
+        .eq('manufacturer_id', userId);
+    if (activeOnly) {
+      query = query.not('status', 'in', '(delivered,cancelled)');
+    }
+    if (deliveredOnly) query = query.eq('status', 'delivered');
+    if (search.isNotEmpty) {
+      query = query.or(
+        anyColumnContains([
+          'shipment_code',
+          'goods_description',
+          'pickup_city',
+          'receiver_city',
+        ], search),
+      );
+    }
+    final data = await query
+        .order('created_at', ascending: false)
+        .order('id')
+        .range(offset, offset + limit - 1);
+    return data.map(ShipmentModel.fromJson).toList();
+  }
+
+  // ── Manufacturer: counts, without downloading the rows ────
+  static Future<
+    ({int all, int active, int inTransit, int delivered, int pending})
+  >
+  getManufacturerShipmentCounts(String userId) async {
+    PostgrestFilterBuilder<int> count() => _client
+        .from('shipments')
+        .count(CountOption.exact)
+        .eq('manufacturer_id', userId);
+
+    final results = await Future.wait<int>([
+      count(),
+      count().not('status', 'in', '(delivered,cancelled)'),
+      count().inFilter('status', _inTransitStatuses),
+      count().eq('status', 'delivered'),
+      count().eq('status', 'pending'),
+    ]);
+    return (
+      all: results[0],
+      active: results[1],
+      inTransit: results[2],
+      delivered: results[3],
+      pending: results[4],
+    );
   }
 
   // ── Manufacturer: create shipment ─────────────────────────
@@ -33,17 +107,21 @@ class ShipmentService {
     double minCapacityKg,
   ) async {
     try {
-      final data = await _client
-          .from('trucks')
-          .select('truck_type, truck_label, capacity_kg')
-          .gte('capacity_kg', minCapacityKg.toInt())
-          .order('capacity_kg', ascending: true);
+      final data = await fetchAllRows(
+        (from, to) => _client
+            .from('trucks')
+            .select('truck_type, truck_label, capacity_kg')
+            .gte('capacity_kg', minCapacityKg.toInt())
+            .order('capacity_kg', ascending: true)
+            .order('id')
+            .range(from, to),
+      );
       final seen = <String>{};
       final result = <Map<String, dynamic>>[];
-      for (final row in (data as List)) {
+      for (final row in data) {
         final type = row['truck_type'] as String? ?? '';
         if (type.isNotEmpty && seen.add(type)) {
-          result.add(Map<String, dynamic>.from(row as Map));
+          result.add(Map<String, dynamic>.from(row));
         }
       }
       return result;
@@ -65,13 +143,16 @@ class ShipmentService {
   // ── Transporter: get assigned shipments ───────────────────
   static Future<List<Map<String, dynamic>>> getTransporterAssignments(
     String transporterId,
-  ) async {
-    final data = await _client
-        .from('shipment_assignments')
-        .select('*, shipments(*)')
-        .eq('transporter_id', transporterId)
-        .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(data as List);
+  ) {
+    return fetchAllRows(
+      (from, to) => _client
+          .from('shipment_assignments')
+          .select('*, shipments(*)')
+          .eq('transporter_id', transporterId)
+          .order('created_at', ascending: false)
+          .order('shipment_id')
+          .range(from, to),
+    );
   }
 
   // ── Update shipment status (Transporter — NOT delivered) ──
@@ -180,26 +261,32 @@ class ShipmentService {
   }
 
   // ── Get all transporters (for handover selection) ─────────
-  static Future<List<Map<String, dynamic>>> getAllTransporters() async {
-    final data = await _client
-        .from('transporters')
-        .select('*')
-        .eq('is_active', true);
-    return List<Map<String, dynamic>>.from(data as List);
+  static Future<List<Map<String, dynamic>>> getAllTransporters() {
+    return fetchAllRows(
+      (from, to) => _client
+          .from('transporters')
+          .select('*')
+          .eq('is_active', true)
+          .order('id')
+          .range(from, to),
+    );
   }
 
   // ── Get transporter handovers ─────────────────────────────
   static Future<List<Map<String, dynamic>>> getHandovers(
     String transporterId,
-  ) async {
-    final data = await _client
-        .from('handovers')
-        .select('*')
-        .or(
-          'from_transporter_id.eq.$transporterId,to_transporter_id.eq.$transporterId',
-        )
-        .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(data as List);
+  ) {
+    return fetchAllRows(
+      (from, to) => _client
+          .from('handovers')
+          .select('*')
+          .or(
+            'from_transporter_id.eq.$transporterId,to_transporter_id.eq.$transporterId',
+          )
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(from, to),
+    );
   }
 
   // ── Fetch transporter info for a shipment ─────────────────
@@ -216,12 +303,15 @@ class ShipmentService {
   // ── Fetch trucks for transporter ──────────────────────────
   static Future<List<Map<String, dynamic>>> getTrucksForTransporter(
     String transporterId,
-  ) async {
-    final data = await _client
-        .from('trucks')
-        .select('*')
-        .eq('transporter_id', transporterId);
-    return List<Map<String, dynamic>>.from(data as List);
+  ) {
+    return fetchAllRows(
+      (from, to) => _client
+          .from('trucks')
+          .select('*')
+          .eq('transporter_id', transporterId)
+          .order('id')
+          .range(from, to),
+    );
   }
 
   static Future<String?> getCurrentTransporterId() async {
@@ -235,6 +325,9 @@ class ShipmentService {
         .maybeSingle();
     return transporter?['id']?.toString();
   }
+
+  // Keeps the follow-up id lookup short enough for one request.
+  static const int _matchesPerQuery = 50;
 
   // ── Search drivers — case-insensitive name, normalized phone ──
   // Returns list with '_match_type' and '_phone_exact_match' UI helpers.
@@ -252,10 +345,44 @@ class ShipmentService {
     final cleanPhone = phone?.trim();
     final normalizedPhone = _digitsOnly(cleanPhone ?? '');
 
+    // The database does the matching, so every driver is searched.
+    // Name and phone are queried apart so that many name matches cannot
+    // crowd out the phone match.
+    final filters = <({String column, String pattern})>[
+      if (cleanName != null && cleanName.isNotEmpty)
+        (column: 'full_name', pattern: containsPattern(cleanName)),
+      if (phonePattern(normalizedPhone) != null)
+        (column: 'phone', pattern: phonePattern(normalizedPhone)!),
+    ];
+
+    final ids = <String>{};
+    for (final f in filters) {
+      final driverHits = await _client
+          .from('drivers')
+          .select('id')
+          .ilike(f.column, f.pattern)
+          .order('id')
+          .limit(_matchesPerQuery);
+      final profileHits = await _client
+          .from('profiles')
+          .select('id')
+          .eq('role', 'driver')
+          .ilike(f.column, f.pattern)
+          .order('id')
+          .limit(_matchesPerQuery);
+      ids.addAll(
+        [...driverHits, ...profileHits].map((row) => row['id'].toString()),
+      );
+    }
+    if (ids.isEmpty) return [];
+
     final rowsById = <String, Map<String, dynamic>>{};
-    final driverRows = await _client.from('drivers').select('*').limit(250);
-    for (final row in driverRows as List) {
-      final driver = Map<String, dynamic>.from(row as Map);
+    final driverRows = await _client
+        .from('drivers')
+        .select('*')
+        .inFilter('id', ids.toList());
+    for (final row in driverRows) {
+      final driver = Map<String, dynamic>.from(row);
       final id = driver['id']?.toString() ?? '';
       if (id.isNotEmpty) rowsById[id] = driver;
     }
@@ -264,9 +391,8 @@ class ShipmentService {
         .from('profiles')
         .select('*')
         .eq('role', 'driver')
-        .limit(250);
-    for (final row in profileRows as List) {
-      final profile = Map<String, dynamic>.from(row as Map);
+        .inFilter('id', ids.toList());
+    for (final profile in profileRows) {
       final id = profile['id']?.toString() ?? '';
       if (id.isEmpty) continue;
       rowsById[id] = {
@@ -315,6 +441,11 @@ class ShipmentService {
       final aBoth = a['_match_type'] == 'both' ? 0 : 1;
       final bBoth = b['_match_type'] == 'both' ? 0 : 1;
       if (aBoth != bBoth) return aBoth.compareTo(bBoth);
+
+      // Keeps a phone match inside the limit when many names match.
+      final aName = a['_match_type'] == 'name' ? 1 : 0;
+      final bName = b['_match_type'] == 'name' ? 1 : 0;
+      if (aName != bName) return aName.compareTo(bName);
 
       return _driverName(
         a,

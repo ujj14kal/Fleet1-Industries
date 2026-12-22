@@ -31,10 +31,12 @@ class _MTrackingTabState extends State<MTrackingTab> {
   Future<void> _load() async {
     _profile = await AuthService.getCurrentProfile();
     if (_profile == null) return;
-    final data = await ShipmentService.getManufacturerShipments(_profile!.id);
+    final data = await ShipmentService.getActiveManufacturerShipments(
+      _profile!.id,
+    );
     if (mounted)
       setState(() {
-        _active = data.where((s) => s.isActive).toList();
+        _active = data;
         _loading = false;
       });
   }
@@ -148,9 +150,11 @@ class _MTrackingTabState extends State<MTrackingTab> {
                       const SizedBox(height: 8),
                       SizedBox(
                         height: 36,
-                        child: ListView(
+                        child: ListView.builder(
                           scrollDirection: Axis.horizontal,
-                          children: _active.map((s) {
+                          itemCount: _active.length,
+                          itemBuilder: (_, i) {
+                            final s = _active[i];
                             final sel = _selected?.id == s.id;
                             return GestureDetector(
                               onTap: () => _track(s),
@@ -185,7 +189,7 @@ class _MTrackingTabState extends State<MTrackingTab> {
                                 ),
                               ),
                             );
-                          }).toList(),
+                          },
                         ),
                       ),
                     ],

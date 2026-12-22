@@ -21,6 +21,18 @@ class _TFleetTabState extends State<TFleetTab> {
   TransporterModel? _transporter;
   List<TruckModel> _trucks = [];
   bool _loading = true;
+  String _search = '';
+
+  List<TruckModel> get _shown {
+    if (_search.isEmpty) return _trucks;
+    return _trucks
+        .where(
+          (t) => '${t.displayName} ${t.truckType ?? ''} ${t.truckNumber ?? ''}'
+              .toLowerCase()
+              .contains(_search),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
@@ -119,20 +131,69 @@ class _TFleetTabState extends State<TFleetTab> {
                 ],
               ),
             )
-          : RefreshIndicator(
-              color: AppColors.primaryAmber,
-              onRefresh: _load,
-              child: GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.85,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: TextField(
+                    onChanged: (v) =>
+                        setState(() => _search = v.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      hintText: 'Search by name, type or number',
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: AppColors.textMuted,
+                        size: 20,
+                      ),
+                      filled: true,
+                      fillColor: AppColors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      hintStyle: GoogleFonts.inter(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
-                itemCount: _trucks.length,
-                itemBuilder: (_, i) => _TruckCard(truck: _trucks[i]),
+                Expanded(child: _buildGrid()),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildGrid() {
+    final trucks = _shown;
+    return RefreshIndicator(
+      color: AppColors.primaryAmber,
+      onRefresh: _load,
+      child: trucks.isEmpty
+          ? ListView(
+              padding: const EdgeInsets.all(32),
+              children: [
+                Text(
+                  'No trucks match your search',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            )
+          : GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 0.85,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
               ),
+              itemCount: trucks.length,
+              itemBuilder: (_, i) => _TruckCard(truck: trucks[i]),
             ),
     );
   }

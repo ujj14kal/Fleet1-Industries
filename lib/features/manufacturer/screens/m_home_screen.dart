@@ -23,7 +23,8 @@ class MHomeTab extends StatefulWidget {
 
 class _MHomeTabState extends State<MHomeTab> {
   ProfileModel? _profile;
-  List<ShipmentModel> _shipments = [];
+  List<ShipmentModel> _recent = [];
+  int _active = 0, _inTransit = 0, _delivered = 0, _pending = 0;
   bool _loading = true;
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
@@ -54,10 +55,17 @@ class _MHomeTabState extends State<MHomeTab> {
       context.go('/role');
       return;
     }
-    final data = await ShipmentService.getManufacturerShipments(_profile!.id);
+    final (counts, recent) = await (
+      ShipmentService.getManufacturerShipmentCounts(_profile!.id),
+      ShipmentService.getManufacturerShipmentPage(_profile!.id, limit: 3),
+    ).wait;
     if (mounted)
       setState(() {
-        _shipments = data;
+        _active = counts.active;
+        _inTransit = counts.inTransit;
+        _delivered = counts.delivered;
+        _pending = counts.pending;
+        _recent = recent;
         _loading = false;
       });
   }
@@ -72,20 +80,6 @@ class _MHomeTabState extends State<MHomeTab> {
   @override
   Widget build(BuildContext context) {
     final name = _profile?.fullName?.split(' ').first ?? '';
-    final active = _shipments.where((s) => s.isActive).length;
-    final inTransit = _shipments
-        .where(
-          (s) => [
-            'arrived_at_hub',
-            'in_transit_to_receiver',
-            'in_transit_to_transporter',
-          ].contains(s.status),
-        )
-        .length;
-    final delivered = _shipments.where((s) => s.isDelivered).length;
-    final pending = _shipments.where((s) => s.status == 'pending').length;
-    final recent = _shipments.take(3).toList();
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: RefreshIndicator(
@@ -200,28 +194,28 @@ class _MHomeTabState extends State<MHomeTab> {
                     childAspectRatio: 1.3,
                     children: [
                       StatCard(
-                        value: '$active',
+                        value: '$_active',
                         label: 'Active Shipments',
                         icon: Icons.inventory_2_rounded,
                         color: AppColors.primaryAmber,
                         onTap: () => context.go('/m/shipments?tab=1'),
                       ),
                       StatCard(
-                        value: '$inTransit',
+                        value: '$_inTransit',
                         label: 'In Transit',
                         icon: Icons.local_shipping_rounded,
                         color: const Color(0xFF8B5CF6),
                         onTap: () => context.go('/m/shipments?tab=1'),
                       ),
                       StatCard(
-                        value: '$delivered',
+                        value: '$_delivered',
                         label: 'Delivered',
                         icon: Icons.check_circle_rounded,
                         color: AppColors.supportGreen,
                         onTap: () => context.go('/m/shipments?tab=2'),
                       ),
                       StatCard(
-                        value: '$pending',
+                        value: '$_pending',
                         label: 'Pending Assignment',
                         icon: Icons.hourglass_top_rounded,
                         color: AppColors.secondaryRed,
@@ -266,7 +260,7 @@ class _MHomeTabState extends State<MHomeTab> {
                         child: TruckLoader(message: 'Fetching shipments...'),
                       ),
                     )
-                  else if (recent.isEmpty)
+                  else if (_recent.isEmpty)
                     Container(
                       padding: const EdgeInsets.all(32),
                       decoration: BoxDecoration(
@@ -309,7 +303,7 @@ class _MHomeTabState extends State<MHomeTab> {
                       ),
                     )
                   else
-                    ...recent.map(
+                    ..._recent.map(
                       (s) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: ShipmentCard(
