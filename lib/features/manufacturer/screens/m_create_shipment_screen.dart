@@ -12,6 +12,7 @@ import '../../../shared/widgets/custom_text_field.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/truck_loader.dart';
 import '../../../shared/widgets/truck_asset_image.dart';
+import '../../../shared/widgets/truck_load_status.dart';
 import '../../../shared/constants/truck_catalogue.dart';
 
 const _allCities = [
@@ -938,7 +939,10 @@ class _TruckGrid extends StatelessWidget {
     }
 
     final hasOverloaded = trucks.any(
-      (t) => (t['capacity_kg'] as int) < weightKg.toInt(),
+      (t) => TruckLoadStatus(
+        capacityKg: t['capacity_kg'] as int? ?? 0,
+        weightKg: weightKg,
+      ).isOver,
     );
 
     return Column(
@@ -996,7 +1000,10 @@ class _TruckGrid extends StatelessWidget {
             final capKg = t['capacity_kg'] as int? ?? 0;
             final isOverloaded = capKg < weightKg.toInt();
             final isSelected = selectedId == type;
-            final pct = weightKg > 0 ? ((weightKg / capKg) * 100).round() : 0;
+            final load = TruckLoadStatus(
+              capacityKg: capKg,
+              weightKg: weightKg,
+            );
             final img = truckImage(type);
 
             return GestureDetector(
@@ -1006,7 +1013,9 @@ class _TruckGrid extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            'This truck is overloaded for ${weightKg.toStringAsFixed(0)} kg',
+                            load.hasCapacity
+                                ? 'This truck is overloaded for ${weightKg.toStringAsFixed(0)} kg'
+                                : 'This truck has no capacity listed',
                           ),
                           backgroundColor: AppColors.secondaryRed,
                           duration: const Duration(seconds: 2),
@@ -1018,18 +1027,20 @@ class _TruckGrid extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: isOverloaded
+                  color: !load.hasCapacity
+                      ? AppColors.white
+                      : load.isOver
                       ? AppColors.redLight
-                      : isSelected
-                      ? AppColors.amberLight
-                      : AppColors.white,
+                      : AppColors.greenLight,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: isOverloaded
-                        ? AppColors.redBorder
-                        : isSelected
+                    color: isSelected
                         ? AppColors.primaryAmber
-                        : AppColors.border,
+                        : !load.hasCapacity
+                        ? AppColors.border
+                        : load.isOver
+                        ? AppColors.redBorder
+                        : AppColors.greenBorder,
                     width: isSelected ? 2 : 1,
                   ),
                 ),
@@ -1077,36 +1088,16 @@ class _TruckGrid extends StatelessWidget {
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    Text(
-                      'Up to ${capKg.toStringAsFixed(0)} kg',
-                      style: GoogleFonts.inter(
-                        fontSize: 9,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isOverloaded
-                            ? AppColors.secondaryRed.withValues(alpha: 0.12)
-                            : AppColors.supportGreen.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(100),
-                      ),
-                      child: Text(
-                        isOverloaded ? 'Overloaded ($pct%)' : '$pct% loaded',
+                    if (load.hasCapacity)
+                      Text(
+                        'Up to ${capKg.toStringAsFixed(0)} kg',
                         style: GoogleFonts.inter(
                           fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: isOverloaded
-                              ? AppColors.secondaryRed
-                              : AppColors.supportGreen,
+                          color: AppColors.textMuted,
                         ),
                       ),
-                    ),
+                    const SizedBox(height: 3),
+                    TruckLoadBadge(status: load),
                   ],
                 ),
               ),
