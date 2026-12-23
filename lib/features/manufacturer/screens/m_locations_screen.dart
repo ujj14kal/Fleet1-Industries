@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/repositories/industry_repository.dart';
+import '../../../design/design.dart';
 import '../../../shared/widgets/async_load.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
-import '../../../shared/widgets/industry_widgets.dart';
-import '../../../shared/widgets/list_tools.dart';
-import '../../../shared/widgets/location_form_sheet.dart';
+import '../../../shared/widgets/industry_widgets.dart' show goBack;
+import '../../../shared/widgets/list_tools.dart' show matchesSearch;
+import '../account/account_parts.dart';
+import '../account/location_sheet.dart';
 
 class MLocationsScreen extends StatefulWidget {
   const MLocationsScreen({super.key});
@@ -39,131 +39,163 @@ class _MLocationsScreenState extends State<MLocationsScreen>
   }
 
   Future<void> _edit(String type, [SavedLocation? existing]) async {
-    if (await showLocationForm(context, type: type, existing: existing)) {
+    if (await showLocationSheet(context, type: type, existing: existing)) {
       await load();
     }
   }
 
   Future<void> _delete(SavedLocation l) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Delete location?'),
-        content: Text('"${l.label}" will be removed from your saved list.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final yes = await confirmSheet(
+      context,
+      title: 'Delete location?',
+      body: '"${l.label}" will be removed from your saved list.',
+      stay: 'Keep it',
+      go: 'Delete',
     );
-    if (yes != true) return;
+    if (!yes) return;
     try {
       await industryRepository.deleteLocation(l.id);
     } catch (e) {
-      if (mounted) showMessage(context, errorMessage(e));
+      if (mounted) showF1Toast(context, errorMessage(e));
     }
     await load();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: Fleet1AppBar(
-      title: 'Saved Locations',
-      onBack: () => goBack(context, '/m/profile'),
+    backgroundColor: F1Colors.background,
+    body: Column(
+      children: [
+        F1Header.bar(
+          title: 'Saved locations',
+          onBack: () => goBack(context, '/m/profile'),
+        ),
+        Expanded(
+          child: loading
+              ? const LoadingCards(heights: [48, 150, 150, 150])
+              : error != null
+              ? LoadFailed(error!, onRetry: load)
+              : _list(),
+        ),
+      ],
     ),
-    body: whenLoaded(() {
-      final rows = [
-        for (final (type, title) in const [
-          ('pickup', 'Pickup locations'),
-          ('delivery', 'Delivery locations'),
-        ]) ...[
-          () => SectionLabel(title),
-          for (final l in _all)
-            if (l.type == type &&
-                matchesSearch(_search.text, [
-                  l.label,
-                  l.address,
-                  l.city,
-                  l.pincode,
-                  l.contactName,
-                  l.phone,
-                ]))
-              () => _tile(l),
-          () => Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: ActionTile(
-              icon: Icons.add_location_alt_outlined,
-              title: 'Add $type location',
-              onTap: () => _edit(type),
-            ),
-          ),
-        ],
-      ];
-      return ListView.builder(
-        padding: const EdgeInsets.all(20),
-        itemCount: rows.length + 1,
-        itemBuilder: (_, i) => i > 0
-            ? rows[i - 1]()
-            : _all.length < 6
-            ? const SizedBox.shrink()
-            : Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: SearchBox(
-                  hint: 'Search name, city or contact',
-                  controller: _search,
-                  onSearch: (_) => setState(() {}),
-                ),
-              ),
-      );
-    }),
   );
 
-  Widget _tile(SavedLocation l) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.label,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${l.address}, ${l.city} ${l.pincode}\n'
-                  '${l.contactName} · ${l.phone}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
+  Widget _list() {
+    final searching = _search.text.trim().isNotEmpty;
+    final rows = <Widget Function()>[
+      if (_all.length >= 6)
+        () => Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
+          child: AccountSearch(
+            placeholder: 'Name, city or contact',
+            controller: _search,
+            onSearch: () => setState(() {}),
           ),
-          IconButton(
-            tooltip: 'Edit ${l.label}',
-            icon: const Icon(Icons.edit_outlined, size: 20),
-            onPressed: () => _edit(l.type, l),
+        ),
+      for (final (type, title, icon, use) in const [
+        ('pickup', 'Pickup locations', F1Icons.pickup, 'send goods from'),
+        ('delivery', 'Delivery locations', F1Icons.delivery, 'send goods to'),
+      ])
+        ..._section(type, title, icon, use, searching),
+    ];
+    // Only the rows on screen are built.
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: rows.length,
+      itemBuilder: (_, i) => rows[i](),
+    );
+  }
+
+  List<Widget Function()> _section(
+    String type,
+    String title,
+    F1Icons icon,
+    String use,
+    bool searching,
+  ) {
+    final all = [
+      for (final l in _all)
+        if (l.type == type) l,
+    ];
+    final found = [
+      for (final l in all)
+        if (matchesSearch(_search.text, [
+          l.label,
+          l.address,
+          l.city,
+          l.pincode,
+          l.contactName,
+          l.phone,
+        ]))
+          l,
+    ];
+    return [
+      () => F1ListHead(title, count: all.isEmpty ? null : all.length),
+      if (found.isEmpty)
+        () => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: F1Empty(
+            icon: searching ? F1Icons.search : icon,
+            title: searching ? 'Nothing matches' : 'None saved yet',
+            body: searching
+                ? 'Try another name, city or contact.'
+                : 'Save a place you often $use.',
           ),
-          IconButton(
-            tooltip: 'Delete ${l.label}',
-            icon: const Icon(Icons.delete_outline_rounded, size: 20),
-            onPressed: () => _delete(l),
-          ),
-        ],
+        ),
+      for (final l in found) () => _card(l),
+      () => Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: F1Button(
+          'Add $type location',
+          kind: F1ButtonKind.soft,
+          small: true,
+          leading: const F1Icon(F1Icons.create, size: 20, color: F1Colors.navy),
+          onPressed: () => _edit(type),
+        ),
       ),
+    ];
+  }
+
+  Widget _card(SavedLocation l) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: F1Panel(
+      padding: EdgeInsets.zero,
+      zones: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l.label, style: F1Text.name),
+              const SizedBox(height: 4),
+              Text('${l.address}, ${l.city} ${l.pincode}', style: F1Text.sub),
+              Text('${l.contactName} · ${l.phone}', style: F1Text.sub),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            children: [
+              for (final (word, onTap) in [
+                ('Edit', () => _edit(l.type, l)),
+                ('Delete', () => _delete(l)),
+              ])
+                Semantics(
+                  button: true,
+                  label: '$word ${l.label}',
+                  excludeSemantics: true,
+                  onTap: onTap,
+                  child: F1Link(word, onTap: onTap),
+                ),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }

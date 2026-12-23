@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
+import '../../../design/design.dart';
 import '../../../shared/widgets/async_load.dart';
-import '../../../shared/widgets/custom_text_field.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
-import '../../../shared/widgets/industry_widgets.dart';
-import '../../../shared/widgets/list_tools.dart';
-import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/industry_widgets.dart' show goBack;
+import '../../../shared/widgets/list_tools.dart' show matchesSearch;
+import '../account/account_parts.dart';
 
 /// People in the company who can use FLEET1, each with their own login.
 class MTeamScreen extends StatefulWidget {
@@ -44,43 +42,70 @@ class _MTeamScreenState extends State<MTeamScreen> with AsyncLoad<MTeamScreen> {
     try {
       await action();
     } catch (e) {
-      if (mounted) showMessage(context, errorMessage(e));
+      if (mounted) showF1Toast(context, errorMessage(e));
     }
     await load();
   }
 
   Future<void> _invite() async {
-    final added = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.background,
+    final added = await showF1Sheet<bool>(
+      context,
+      title: 'Add person',
       builder: (_) => const _InviteSheet(),
     );
     if (added == true) await load();
   }
 
-  Future<void> _remove(TeamMember m) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('Remove ${m.fullName}?'),
-        content: const Text(
-          'They will lose access immediately. Their past bookings stay.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancel'),
+  /// What can be done with [m]: another role, or removing them.
+  Future<void> _options(TeamMember m) async {
+    final act = await showF1Sheet<Future<void> Function()>(
+      context,
+      title: m.fullName,
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          F1Panel(
+            padding: EdgeInsets.zero,
+            zones: [
+              for (final r in TeamRole.values)
+                if (r != m.role)
+                  F1Row(
+                    title: 'Make ${r.label.toLowerCase()}',
+                    sub: r.description,
+                    onTap: () => Navigator.pop(
+                      sheet,
+                      () => _change(
+                        () => industryRepository.setMemberRole(
+                          m.userId,
+                          r,
+                          newRequestKey(),
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Remove'),
+          F1Button(
+            'Remove from team',
+            kind: F1ButtonKind.danger,
+            onPressed: () => Navigator.pop(sheet, () => _remove(m)),
           ),
         ],
       ),
     );
-    if (yes == true) {
+    if (mounted) await act?.call();
+  }
+
+  Future<void> _remove(TeamMember m) async {
+    final yes = await confirmSheet(
+      context,
+      title: 'Remove ${m.fullName}?',
+      body: 'They will lose access immediately. Their past bookings stay.',
+      stay: 'Keep them',
+      go: 'Remove',
+    );
+    if (yes) {
       await _change(
         () => industryRepository.removeMember(m.userId, newRequestKey()),
       );
@@ -89,105 +114,78 @@ class _MTeamScreenState extends State<MTeamScreen> with AsyncLoad<MTeamScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: Fleet1AppBar(title: 'Team', onBack: () => goBack(context)),
-    body: whenLoaded(() {
-      final found = [
-        for (final m in _members)
-          if (matchesSearch(_search.text, [m.fullName, m.email, m.role.label]))
-            m,
-      ];
-      return ListView.builder(
-        padding: const EdgeInsets.all(20),
-        itemCount: found.length + 1,
-        itemBuilder: (_, i) =>
-            i > 0 ? _tile(found[i - 1]) : _top(found.isEmpty),
-      );
-    }),
-    bottomNavigationBar: loading || error != null
-        ? null
-        : SafeArea(
-            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: PrimaryButton(
-              label: 'Add Person',
-              icon: Icons.person_add_alt_1_rounded,
-              onTap: _invite,
-            ),
-          ),
-  );
-
-  Widget _top(bool nobody) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    backgroundColor: F1Colors.background,
+    body: Column(
       children: [
-        const Notice(
-          'Give each person their own login. Several people can book at the '
-          'same time.',
+        F1Header.bar(
+          title: 'Team',
+          onBack: () => goBack(context, '/m/profile'),
         ),
-        if (_members.length > 5) ...[
-          const SizedBox(height: 12),
-          SearchBox(
-            hint: 'Search name, email or role',
-            controller: _search,
-            onSearch: (_) => setState(() {}),
-          ),
-        ],
-        if (nobody) ...[
-          const SizedBox(height: 24),
-          const Center(child: Text('Nobody matches.')),
-        ],
+        Expanded(
+          child: loading
+              ? const LoadingCards()
+              : error != null
+              ? LoadFailed(error!, onRetry: load)
+              : _list(),
+        ),
       ],
     ),
+    bottomNavigationBar: loading || error != null
+        ? null
+        : F1ActionBar(action: F1Button('Add person', onPressed: _invite)),
   );
 
-  Widget _tile(TeamMember m) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  m.fullName,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(m.email, overflow: TextOverflow.ellipsis),
-                Text(
-                  m.invited ? '${m.role.label} · Invited' : m.role.label,
-                  style: const TextStyle(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          PopupMenuButton<TeamRole?>(
-            tooltip: 'Options for ${m.fullName}',
-            onSelected: (role) => _change(
-              () => industryRepository.setMemberRole(
-                m.userId,
-                role!,
-                newRequestKey(),
-              ),
-            ),
-            itemBuilder: (_) => [
-              for (final r in TeamRole.values)
-                if (r != m.role)
-                  PopupMenuItem(
-                    value: r,
-                    child: Text('Make ${r.label.toLowerCase()}'),
-                  ),
-              PopupMenuItem(
-                onTap: () => _remove(m),
-                child: const Text('Remove'),
-              ),
-            ],
-          ),
-        ],
+  Widget _list() {
+    final found = [
+      for (final m in _members)
+        if (matchesSearch(_search.text, [m.fullName, m.email, m.role.label])) m,
+    ];
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: found.length + 1,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, i) => i > 0 ? _card(found[i - 1]) : _top(found.isEmpty),
+    );
+  }
+
+  Widget _top(bool nobody) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const F1Notice(
+        icon: F1Icons.profile,
+        title: 'Give each person their own login',
+        body: 'Several people can book at the same time.',
       ),
-    ),
+      const SizedBox(height: 10),
+      F1ListHead('People', count: _members.length),
+      if (_members.length > 5)
+        AccountSearch(
+          placeholder: 'Name, email or role',
+          controller: _search,
+          onSearch: () => setState(() {}),
+        ),
+      if (nobody) ...[
+        const SizedBox(height: 12),
+        const F1Empty(
+          icon: F1Icons.search,
+          title: 'Nobody matches',
+          body: 'Try another name, email or role.',
+        ),
+      ],
+    ],
+  );
+
+  Widget _card(TeamMember m) => F1Panel(
+    padding: EdgeInsets.zero,
+    zones: [
+      F1Row(
+        leading: F1Avatar(m.fullName, navy: true),
+        title: m.fullName,
+        sub: '${m.email}\n${m.role.label}${m.invited ? ' · Invited' : ''}',
+        onTap: () => _options(m),
+      ),
+    ],
   );
 }
 
@@ -241,45 +239,39 @@ class _InviteSheetState extends State<_InviteSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      24,
-      20,
-      24 + MediaQuery.viewInsetsOf(context).bottom,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionLabel('Add person'),
-        Fleet1TextField(label: 'Name', hint: 'Full name', controller: _name),
-        const SizedBox(height: 14),
-        Fleet1TextField(
-          label: 'Email',
-          hint: 'name@company.com',
-          controller: _email,
-          keyboardType: TextInputType.emailAddress,
-        ),
-        const SizedBox(height: 14),
-        RadioGroup<TeamRole>(
-          groupValue: _role,
-          onChanged: (r) => setState(() => _role = r!),
-          child: Column(
-            children: [
-              for (final r in TeamRole.values)
-                RadioListTile(
-                  value: r,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(r.label),
-                  subtitle: Text(r.description),
-                ),
-            ],
-          ),
-        ),
-        if (_error != null) Notice(_error!, kind: NoticeKind.error),
-        const SizedBox(height: 14),
-        PrimaryButton(label: 'Send Invite', loading: _saving, onTap: _save),
-      ],
-    ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 16,
+    children: [
+      F1Field(
+        label: 'Name',
+        controller: _name,
+        textInputAction: TextInputAction.next,
+      ),
+      F1Field(
+        label: 'Email',
+        placeholder: 'name@company.com',
+        controller: _email,
+        keyboardType: TextInputType.emailAddress,
+      ),
+      F1Panel(
+        padding: EdgeInsets.zero,
+        zones: [
+          for (final r in TeamRole.values)
+            Semantics(
+              inMutuallyExclusiveGroup: true,
+              checked: r == _role,
+              child: F1Row(
+                title: r.label,
+                sub: r.description,
+                trailing: F1Radio(selected: r == _role),
+                onTap: () => setState(() => _role = r),
+              ),
+            ),
+        ],
+      ),
+      if (_error != null) F1Notice(title: _error!, kind: F1NoticeKind.error),
+      F1Button('Send invite', loading: _saving, onPressed: _save),
+    ],
   );
 }

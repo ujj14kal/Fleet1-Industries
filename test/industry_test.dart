@@ -8,6 +8,7 @@ import 'package:fleet1_app/core/services/pdf_service.dart';
 import 'package:fleet1_app/core/services/pricing_service.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
 import 'package:fleet1_app/core/constants/app_colors.dart';
+import 'package:fleet1_app/design/design.dart';
 import 'package:fleet1_app/shared/constants/truck_catalogue.dart';
 import 'package:fleet1_app/shared/constants/weight_limits.dart';
 import 'package:fleet1_app/shared/widgets/industry_widgets.dart';
@@ -204,7 +205,7 @@ void main() {
       'tracking': (() => '/m/tracking', 'GPS updated'),
       'profile': (() => '/m/profile', 'Billing and payments'),
       'locations': (() => '/m/locations', 'Add pickup location'),
-      'team': (() => '/m/team', 'Add Person'),
+      'team': (() => '/m/team', 'Add person'),
       'billing': (() => '/m/billing', 'To pay'),
       'notifications': (() => '/m/notifications', 'Mark all read'),
       'reset': (() => '/forgot-password', 'Send Code'),
@@ -442,13 +443,13 @@ void main() {
       await open(tester, '/m/billing');
       final paid = store.invoices.firstWhere((i) => i.isPaid);
       final open1 = store.invoices.firstWhere((i) => !i.isPaid);
-      await tap(tester, find.widgetWithText(ChoiceChip, 'Paid'));
+      await tap(tester, find.widgetWithText(F1ChoicePill, 'Paid'));
       expect(find.text(paid.number), findsOneWidget);
       expect(find.text(open1.number), findsNothing);
       await tester.enterText(find.byType(TextField).first, open1.number);
       await settle(tester);
-      expect(find.text('No invoice matches.'), findsOneWidget);
-      await tap(tester, find.widgetWithText(ChoiceChip, 'All'));
+      expect(find.text('No invoice matches'), findsOneWidget);
+      await tap(tester, find.widgetWithText(F1ChoicePill, 'All'));
       expect(find.text(open1.number), findsWidgets);
       expect(find.text(paid.number), findsNothing);
       await tap(tester, find.byTooltip('Clear search'));

@@ -10,6 +10,7 @@ import '../../features/manufacturer/screens/m_delivery_proof_screen.dart';
 import '../../features/manufacturer/screens/m_invoice_screen.dart';
 import '../../features/manufacturer/screens/m_locations_screen.dart';
 import '../../features/manufacturer/screens/m_notifications_screen.dart';
+import '../../features/manufacturer/screens/m_settings_screen.dart';
 import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
@@ -121,6 +122,10 @@ final appRouter = GoRouter(
             GoRoute(
               path: '/m/profile',
               builder: (_, __) => const MProfileTab(),
+            ),
+            GoRoute(
+              path: '/m/settings',
+              builder: (_, _) => const MSettingsScreen(),
             ),
           ],
         ),
