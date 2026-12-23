@@ -1,14 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../core/constants/app_colors.dart';
+import 'package:go_router/go_router.dart';
+
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../design/design.dart';
 import '../../../shared/paging/paged_list.dart';
-import '../../../shared/widgets/list_tools.dart';
-import '../../../shared/widgets/stat_card.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
+import 'm_shipment_parts.dart';
 
 class MShipmentsTab extends StatefulWidget {
   final int initialTab;
@@ -18,21 +19,24 @@ class MShipmentsTab extends StatefulWidget {
   State<MShipmentsTab> createState() => _MShipmentsTabState();
 }
 
-class _MShipmentsTabState extends State<MShipmentsTab>
-    with SingleTickerProviderStateMixin, FreshWhenSeen {
+class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
   @override
-  void refresh() => _list.refresh();
+  void refresh() => _refresh();
 
+  /// The place in this list is the `?tab=` number that other screens use.
   static const _groups = [
     ShipmentGroup.all,
     ShipmentGroup.active,
     ShipmentGroup.delivered,
     ShipmentGroup.cancelled,
   ];
-  late final TabController _tabCtrl;
+
   final _searchCtrl = TextEditingController();
+  final _scroll = ScrollController();
   String _search = '';
-  late int _tab;
+  late int _tab = _valid(widget.initialTab);
+  DashboardSummary? _totals;
+  int _totalsRun = 0;
   late final _list = PagedController<ShipmentModel>(
     (after) => industryRepository.listShipments(
       group: _groups[_tab],
@@ -41,40 +45,62 @@ class _MShipmentsTabState extends State<MShipmentsTab>
     ),
   );
 
+  static int _valid(int tab) => tab >= 0 && tab < _groups.length ? tab : 0;
+
   @override
   void initState() {
     super.initState();
-    _tab = widget.initialTab;
-    _tabCtrl = TabController(
-      length: _groups.length,
-      vsync: this,
-      initialIndex: _tab,
-    )..addListener(_onTab);
-    _list.refresh();
+    _refresh();
   }
 
   @override
   void didUpdateWidget(covariant MShipmentsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialTab != widget.initialTab) {
-      _tabCtrl.index = widget.initialTab;
-    }
+    if (oldWidget.initialTab != widget.initialTab) _show(widget.initialTab);
   }
 
   @override
   void dispose() {
     _list.dispose();
-    _tabCtrl.dispose();
     _searchCtrl.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _onTab() {
-    if (_tab == _tabCtrl.index) return;
-    _tab = _tabCtrl.index;
+  Future<void> _refresh() async {
+    unawaited(_loadTotals());
+    await _list.refresh();
+  }
+
+  /// The numbers on the chips. The list works without them, so a failure only
+  /// leaves the last known numbers, or none.
+  Future<void> _loadTotals() async {
+    final run = ++_totalsRun;
+    try {
+      final totals = await industryRepository.dashboardSummary();
+      if (mounted && run == _totalsRun) setState(() => _totals = totals);
+    } catch (_) {}
+  }
+
+  /// Keeps the address in step, so a link to a tab always opens that tab.
+  void _pick(int tab) {
+    if (tab == _tab) return;
+    setState(() => _show(tab));
+    context.go('/m/shipments?tab=$tab');
+  }
+
+  void _show(int tab) {
+    if (_valid(tab) == _tab) return;
+    _tab = _valid(tab);
+    _reload();
+  }
+
+  void _reload() {
     // May run while the tab is being changed from a rebuild.
     scheduleMicrotask(() {
-      if (mounted) _list.refresh(clear: true);
+      if (!mounted) return;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      _list.refresh(clear: true);
     });
   }
 
@@ -83,68 +109,188 @@ class _MShipmentsTabState extends State<MShipmentsTab>
     final search = text.length < 3 ? '' : text;
     if (search == _search) return;
     _search = search;
-    _list.refresh(clear: true);
+    _reload();
+  }
+
+  void _showAll() {
+    _searchCtrl.clear();
+    _pick(0);
   }
 
   @override
   Widget build(BuildContext context) {
+    final totals = _totals;
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryNavy,
-        elevation: 0,
-        title: Text(
-          'My Shipments',
-          style: GoogleFonts.inter(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
-        bottom: TabBar(
-          controller: _tabCtrl,
-          labelColor: AppColors.primaryAmber,
-          unselectedLabelColor: Colors.white60,
-          indicatorColor: AppColors.primaryAmber,
-          indicatorWeight: 2.5,
-          isScrollable: true,
-          tabAlignment: TabAlignment.center,
-          labelStyle: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-          ),
-          unselectedLabelStyle: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
-          tabs: const [
-            Tab(text: 'All'),
-            Tab(text: 'Active'),
-            Tab(text: 'Delivered'),
-            Tab(text: 'Cancelled'),
-          ],
-        ),
-      ),
+      backgroundColor: F1Colors.background,
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: SearchBox(
-              hint: 'Search by ID, goods, city',
-              controller: _searchCtrl,
-              onSearch: _onSearch,
+          F1Header.bar(
+            title: 'Shipments',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: F1Space.gutter,
+                  ),
+                  child: ShipmentSearch(
+                    placeholder: 'Code, city or goods',
+                    controller: _searchCtrl,
+                    onSearch: _onSearch,
+                  ),
+                ),
+                F1Chips<int>(
+                  selected: _tab,
+                  onSelected: _pick,
+                  chips: [
+                    (value: 0, label: 'All', count: totals?.total),
+                    (value: 1, label: 'Active', count: totals?.active),
+                    (value: 2, label: 'Delivered', count: totals?.delivered),
+                    // The server has no total for these.
+                    (value: 3, label: 'Cancelled', count: null),
+                  ],
+                ),
+              ],
             ),
           ),
-          // List
           Expanded(
-            child: PagedListView(
-              controller: _list,
-              itemBuilder: (s) => ShipmentCard(shipment: s),
-              emptyText: 'No shipments found.',
+            child: RefreshIndicator(
+              color: F1Colors.navy,
+              onRefresh: _refresh,
+              child: ListenableBuilder(
+                listenable: _list,
+                builder: (_, _) => _rows(),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _rows() {
+    final items = _list.items;
+    // Below the rows, while there is more to come or something went wrong.
+    final end = items.isEmpty || _list.error != null || _list.hasMore;
+    return ListView.builder(
+      controller: _scroll,
+      physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.all(F1Space.gutter),
+      itemCount: items.length + (end ? 1 : 0),
+      itemBuilder: (context, i) {
+        // Five rows before the end, so scrolling does not have to wait.
+        if (i >= items.length - 5) _more();
+        if (i == items.length) return items.isEmpty ? _noRows() : _end();
+        final s = items[i];
+        return PanelSlice(
+          first: i == 0,
+          last: !end && i == items.length - 1,
+          child: F1ShipmentRow(
+            from: s.pickupCity,
+            to: s.receiverCity,
+            sub:
+                '${s.displayCode} · ${s.goodsDescription} · '
+                '${shipmentWhen(s.createdAt)}',
+            status: F1Status.of(s.status),
+            onTap: () => context.push('/m/shipment/${s.id}'),
+          ),
+        );
+      },
+    );
+  }
+
+  void _more() {
+    // After an error, wait for the person to press Try again.
+    if (!_list.hasMore || _list.loading || _list.error != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
+  }
+
+  /// In place of the first row.
+  Widget _noRows() {
+    if (_list.error case final error?) {
+      return ShipmentLoadFailed(error: error, onRetry: _refresh);
+    }
+    if (!_list.loaded) {
+      return F1Panel(
+        padding: EdgeInsets.zero,
+        zones: [for (var i = 0; i < 6; i++) const _RowSkeleton()],
+      );
+    }
+    if (_tab == 0 && _search.isEmpty) {
+      final canBook = AuthService.profile.value?.canBook ?? true;
+      return F1Empty(
+        icon: F1Icons.shipments,
+        title: 'No shipments yet',
+        body: 'Every shipment you book shows here',
+        action: canBook ? 'Create a shipment' : null,
+        onAction: () => context.go('/m/create'),
+      );
+    }
+    return F1Empty(
+      icon: F1Icons.shipments,
+      title: 'Nothing matches',
+      body: 'Try another filter or search',
+      action: 'Show all',
+      onAction: _showAll,
+    );
+  }
+
+  /// Closes the panel under the last row.
+  Widget _end() => PanelSlice(
+    first: false,
+    last: true,
+    child: _list.error == null
+        ? const _RowSkeleton()
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+            child: Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Text(errorMessage(_list.error!), style: F1Text.sub),
+                ),
+                F1Link(
+                  'Try again',
+                  onTap: _list.hasMore ? _list.loadMore : _refresh,
+                ),
+              ],
+            ),
+          ),
+  );
+}
+
+/// The shape of an [F1ShipmentRow].
+class _RowSkeleton extends StatelessWidget {
+  const _RowSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              F1Skeleton(width: 140, height: 16),
+              F1Skeleton(width: 170, height: 14),
+            ],
+          ),
+        ),
+        SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 8,
+          children: [
+            F1Skeleton(width: 80, height: 24),
+            F1Skeleton(width: 64, height: 4),
+          ],
+        ),
+      ],
+    ),
+  );
 }

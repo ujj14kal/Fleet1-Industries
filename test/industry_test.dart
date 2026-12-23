@@ -199,7 +199,7 @@ void main() {
   group('screens fit a small phone', () {
     final routes = <String, (String Function(), String)>{
       'home': (() => '/m/home', 'Invoices to pay'),
-      'shipments': (() => '/m/shipments', 'My Shipments'),
+      'shipments': (() => '/m/shipments', 'Shipments'),
       'booking': (() => '/m/create', 'New Booking'),
       'tracking': (() => '/m/tracking', 'GPS updated'),
       'profile': (() => '/m/profile', 'Billing and payments'),
