@@ -5,40 +5,51 @@ import 'package:google_maps_flutter/google_maps_flutter.dart' as g;
 import 'package:latlong2/latlong.dart';
 
 import '../../core/config/app_config.dart';
-import '../../core/constants/app_colors.dart';
 import '../../core/models/industry_models.dart';
 import '../../core/models/place.dart';
 import '../../core/models/shipment_model.dart';
 import '../../core/repositories/industry_repository.dart';
+import '../../design/design.dart';
 import '../constants/cities.dart';
-import 'industry_widgets.dart';
 import 'map_look.dart';
 
-/// The trip on Google Maps: pickup, delivery, the line between them and the
-/// truck's latest GPS position. Fills the space it is given.
+/// Google Maps with either one trip (pickup, delivery, the road between them
+/// and the truck) or, without a [shipment], every truck in [trucks]. Fills the
+/// space it is given.
 class TruckMap extends StatefulWidget {
-  final ShipmentModel shipment;
+  final ShipmentModel? shipment;
 
-  /// Null until a truck is carrying the shipment and its GPS has reported.
-  final TruckPosition? truck;
+  /// The latest GPS position of each truck, by shipment id. A truck is missing
+  /// until its GPS has reported.
+  final Map<String, TruckPosition> trucks;
+
+  /// Shown after the delivery city: `Mumbai · 6:30 pm`.
+  final String? arrival;
+
+  /// A truck was tapped. Gives the shipment's id.
+  final ValueChanged<String>? onPick;
 
   /// Parts of the map that other widgets cover. The trip and Google's logo stay
   /// clear of them.
   final EdgeInsets covered;
   const TruckMap({
     super.key,
-    required this.shipment,
-    required this.truck,
+    this.shipment,
+    required this.trucks,
+    this.onPick,
+    this.arrival,
     this.covered = EdgeInsets.zero,
   });
+
+  TruckPosition? get truck => trucks[shipment?.id];
 
   @override
   State<TruckMap> createState() => _TruckMapState();
 }
 
-/// What the map is showing: following the truck, the whole trip, or wherever
-/// the user has dragged it.
-enum _View { truck, trip, free }
+/// What the map is showing: following the truck, everything there is to see,
+/// or wherever the user has dragged it.
+enum _View { truck, all, free }
 
 class _TruckMapState extends State<TruckMap> {
   /// The road of a shipment does not change, so each is asked for once while
@@ -46,37 +57,42 @@ class _TruckMapState extends State<TruckMap> {
   static final _routes = <String, RoadRoute>{};
   static const _india = g.LatLng(22.5, 79);
 
-  late RoadRoute? _route = _routes[widget.shipment.id];
+  late RoadRoute? _route = _routes[widget.shipment?.id];
   g.GoogleMapController? _map;
-  MapPins? _pins;
+  final _pins = <Future<MapPin>, MapPin?>{};
   Size _size = Size.zero;
-  _View _view = _View.truck;
+  late _View _view = widget.shipment == null ? _View.all : _View.truck;
   bool _noRoute = false;
   Timer? _settled;
 
-  /// Built once for each road: a long one has thousands of points.
+  /// Built once for each position: a long road has thousands of points.
   late Set<g.Polyline> _lines = _draw();
 
   @override
   void initState() {
     super.initState();
     if (!AppConfig.hasGoogleMap) return;
-    MapPins.load().then((pins) {
-      if (mounted) setState(() => _pins = pins);
-    });
-    if (_route == null) _loadRoute();
+    if (widget.shipment != null && _route == null) _loadRoute();
   }
 
   @override
   void didUpdateWidget(covariant TruckMap old) {
     super.didUpdateWidget(old);
-    // Keeps up with the truck, unless the user is looking elsewhere.
-    if (old.truck?.position != widget.truck?.position && _view == _View.truck) {
-      _aim(glide: old.truck != null);
+    if (!AppConfig.hasGoogleMap) return;
+    if (old.truck?.position != widget.truck?.position) {
+      _lines = _draw();
+      // Keeps up with the truck, unless the user is looking elsewhere.
+      if (_view == _View.truck) _aim(glide: old.truck != null);
+    }
+    // One more truck has reported: make room for it.
+    if (widget.shipment == null &&
+        _view == _View.all &&
+        old.trucks.length != widget.trucks.length) {
+      _aim(glide: old.trucks.isNotEmpty);
     }
     // Fits the trip to the new space once whatever covers the map has stopped
     // moving, unless the user is looking elsewhere.
-    if (old.covered != widget.covered && AppConfig.hasGoogleMap) {
+    if (old.covered != widget.covered) {
       _settled?.cancel();
       _settled = Timer(const Duration(milliseconds: 120), () {
         if (_view != _View.free) _aim(glide: true);
@@ -91,10 +107,11 @@ class _TruckMapState extends State<TruckMap> {
   }
 
   Future<void> _loadRoute() async {
+    final id = widget.shipment!.id;
     try {
-      final route = await industryRepository.roadRoute(widget.shipment.id);
+      final route = await industryRepository.roadRoute(id);
       if (route.points.length < 2) return;
-      _routes[widget.shipment.id] = route;
+      _routes[id] = route;
       if (!mounted) return;
       setState(() {
         _route = route;
@@ -108,9 +125,9 @@ class _TruckMapState extends State<TruckMap> {
   }
 
   LatLng? get _from =>
-      _route?.points.first ?? kCities[widget.shipment.pickupCity]?.position;
+      _route?.points.first ?? kCities[widget.shipment?.pickupCity]?.position;
   LatLng? get _to =>
-      _route?.points.last ?? kCities[widget.shipment.receiverCity]?.position;
+      _route?.points.last ?? kCities[widget.shipment?.receiverCity]?.position;
 
   static g.LatLng _point(LatLng p) => g.LatLng(p.latitude, p.longitude);
 
@@ -119,15 +136,19 @@ class _TruckMapState extends State<TruckMap> {
     _aim(glide: true);
   }
 
-  /// Points the map at the truck and the streets around it, or at the whole
-  /// trip. A trip without a truck yet is shown whole.
+  /// Points the map at the truck and the streets around it, or at everything.
+  /// A trip without a truck yet is shown whole.
   void _aim({bool glide = false}) {
     final truck = widget.truck?.position;
     final close = _view == _View.truck && truck != null;
-    final all = close ? [truck] : [?_from, ?truck, ?_to, ...?_route?.points];
+    final all = close
+        ? [truck]
+        : widget.shipment == null
+        ? [for (final t in widget.trucks.values) t.position]
+        : [?_from, ?truck, ?_to, ...?_route?.points];
     if (all.isEmpty || _size.isEmpty) return;
     // Room for the pins, and for the label and button at the bottom.
-    const side = 32.0, bottom = 84.0;
+    const side = 56.0, bottom = 96.0;
     final open = widget.covered.deflateSize(_size);
     final (center, zoom) = tripView(
       all,
@@ -140,53 +161,137 @@ class _TruckMapState extends State<TruckMap> {
     glide ? _map?.animateCamera(to) : _map?.moveCamera(to);
   }
 
-  g.Marker _pin(String title, LatLng at, g.BitmapDescriptor icon, int layer) =>
-      g.Marker(
-        markerId: g.MarkerId(title),
-        position: _point(at),
-        icon: icon,
-        anchor: const Offset(0.5, 0.5),
-        zIndexInt: layer,
-        infoWindow: g.InfoWindow(title: title),
-      );
+  /// Null until the picture is drawn.
+  g.Marker? _pin(
+    String id,
+    LatLng at,
+    Future<MapPin> picture,
+    int layer, {
+    required String title,
+    VoidCallback? onTap,
+  }) {
+    if (!_pins.containsKey(picture)) {
+      _pins[picture] = null;
+      picture.then((pin) {
+        if (mounted) setState(() => _pins[picture] = pin);
+      });
+    }
+    final pin = _pins[picture];
+    if (pin == null) return null;
+    return g.Marker(
+      markerId: g.MarkerId(id),
+      position: _point(at),
+      icon: pin.icon,
+      anchor: pin.anchor,
+      zIndexInt: layer,
+      consumeTapEvents: onTap != null,
+      onTap: onTap,
+      infoWindow: onTap == null
+          ? g.InfoWindow(title: title)
+          : g.InfoWindow.noText,
+    );
+  }
 
-  /// Only a real road is ever drawn, never a straight join between the stops.
-  Set<g.Polyline> _draw() {
-    final points = [for (final p in _route?.points ?? <LatLng>[]) _point(p)];
-    if (points.isEmpty) return const {};
+  Set<g.Marker> _markers() {
+    final s = widget.shipment, from = _from, to = _to;
+    // Two shipments may ride on one truck.
+    final shown = <String>{};
     return {
-      _line('edge', points, AppColors.white, 10),
-      _line('trip', points, AppColors.mapRoute, 6),
+      if (s != null) ...{
+        if (from != null)
+          ?_pin(
+            'Pickup',
+            from,
+            MapPins.stop(s.pickupCity, pickup: true),
+            1,
+            title: 'Pickup',
+          ),
+        if (to != null)
+          ?_pin(
+            'Delivery',
+            to,
+            MapPins.stop(
+              [s.receiverCity, ?widget.arrival].join(' · '),
+              pickup: false,
+            ),
+            1,
+            title: 'Delivery',
+          ),
+        // STATIC: the design has a hub pin here. It needs the hub's name and
+        // position with the shipment; no made-up place is drawn.
+      },
+      for (final MapEntry(key: id, value: truck) in widget.trucks.entries)
+        if ((s == null || s.id == id) && shown.add(truck.truckNumber))
+          ?_pin(
+            truck.truckNumber,
+            truck.position,
+            MapPins.truck(truck.truckNumber, quiet: truck.isStale),
+            2,
+            title: 'Truck ${truck.truckNumber}',
+            onTap: s == null ? () => widget.onPick?.call(id) : null,
+          ),
     };
   }
 
-  g.Polyline _line(String id, List<g.LatLng> points, Color color, int width) =>
-      g.Polyline(
-        polylineId: g.PolylineId(id),
-        points: points,
-        color: color,
-        width: width,
-        zIndex: id == 'trip' ? 1 : 0,
-        jointType: g.JointType.round,
-        startCap: g.Cap.roundCap,
-        endCap: g.Cap.roundCap,
-      );
+  /// Only a real road is ever drawn, never a straight join between the stops.
+  /// The part the truck has driven is dark, the part ahead is pale.
+  Set<g.Polyline> _draw() {
+    final road = _route?.points ?? const <LatLng>[];
+    if (road.isEmpty) return const {};
+    final truck = widget.truck?.position;
+    final (driven, ahead) = truck == null
+        ? (const <LatLng>[], road)
+        : splitRoad(road, truck);
+    return {
+      _line('edge', road, F1Colors.surface, 10, 0),
+      _line('ahead', ahead, const Color(0xFF8FA0C4), 6, 1),
+      if (driven.length > 1) _line('driven', driven, F1Colors.navy, 6, 2),
+    };
+  }
+
+  g.Polyline _line(
+    String id,
+    List<LatLng> points,
+    Color color,
+    int width,
+    int layer,
+  ) => g.Polyline(
+    polylineId: g.PolylineId(id),
+    points: [for (final p in points) _point(p)],
+    color: color,
+    width: width,
+    zIndex: layer,
+    jointType: g.JointType.round,
+    startCap: g.Cap.roundCap,
+    endCap: g.Cap.roundCap,
+  );
 
   @override
   Widget build(BuildContext context) {
     if (!AppConfig.hasGoogleMap) {
-      return Padding(
-        padding: widget.covered + const EdgeInsets.all(20),
-        child: const Align(
-          alignment: Alignment.topCenter,
-          child: Notice('The map is not switched on in this version yet.'),
+      return ColoredBox(
+        color: const Color(0xFFE7ECEF),
+        child: Padding(
+          padding: widget.covered + const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          // Large letters may need more room than the panel leaves.
+          child: const ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: double.infinity,
+              child: F1Notice(
+                title: 'The map is not switched on in this version yet.',
+              ),
+            ),
+          ),
         ),
       );
     }
-    final truck = widget.truck, route = _route, pins = _pins;
-    final from = _from, to = _to;
-    final toTruck = truck != null && _view != _View.truck;
-    final about = route != null
+    final route = _route;
+    final toTruck = widget.truck != null && _view != _View.truck;
+    final about = widget.shipment == null
+        ? null
+        : route != null
         ? [
             '${route.km} km by road, ${route.driveTime} driving',
             ?route.credit,
@@ -219,19 +324,7 @@ class _TruckMapState extends State<TruckMap> {
                 mapToolbarEnabled: false,
                 zoomControlsEnabled: false,
                 polylines: _lines,
-                markers: {
-                  if (pins != null) ...{
-                    if (from != null) _pin('Pickup', from, pins.pickup, 1),
-                    if (to != null) _pin('Delivery', to, pins.delivery, 1),
-                    if (truck != null)
-                      _pin(
-                        'Truck ${truck.truckNumber}',
-                        truck.position,
-                        truck.isStale ? pins.staleTruck : pins.truck,
-                        2,
-                      ),
-                  },
-                },
+                markers: _markers(),
               ),
             ),
             Positioned(
@@ -241,21 +334,22 @@ class _TruckMapState extends State<TruckMap> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Flexible(child: _Label(about)),
+                  if (about != null) Flexible(child: _Label(about)),
                   const SizedBox(width: 8),
                   IconButton(
                     tooltip: toTruck
                         ? 'Go to the truck'
+                        : widget.shipment == null
+                        ? 'Show all trucks'
                         : 'Show the whole trip',
-                    onPressed: () => _show(toTruck ? _View.truck : _View.trip),
-                    icon: Icon(
-                      toTruck
-                          ? Icons.my_location_rounded
-                          : Icons.zoom_out_map_rounded,
+                    onPressed: () => _show(toTruck ? _View.truck : _View.all),
+                    icon: F1Icon(
+                      toTruck ? F1Icons.location : F1Icons.tracking,
+                      color: F1Colors.navy,
+                      cargo: true,
                     ),
                     style: IconButton.styleFrom(
-                      backgroundColor: AppColors.white,
-                      foregroundColor: AppColors.primaryNavy,
+                      backgroundColor: F1Colors.surface,
                       minimumSize: const Size(48, 48),
                       elevation: 3,
                       shadowColor: Colors.black45,
@@ -277,16 +371,13 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.white,
+    color: F1Colors.surface,
     elevation: 2,
     shadowColor: Colors.black45,
-    borderRadius: BorderRadius.circular(20),
+    borderRadius: const BorderRadius.all(Radius.circular(20)),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-      ),
+      child: Text(text, style: F1Text.fine.copyWith(color: F1Colors.ink2)),
     ),
   );
 }

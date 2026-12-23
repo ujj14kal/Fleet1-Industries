@@ -1,22 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
-import '../../../core/constants/app_colors.dart';
+
 import '../../../core/models/profile_model.dart';
 import '../../../core/models/shipment_model.dart';
-import '../../../core/services/auth_service.dart';
 import '../../../core/repositories/industry_repository.dart';
-import '../../../shared/widgets/async_load.dart';
-import '../../../shared/widgets/industry_widgets.dart';
-import '../../../shared/widgets/list_tools.dart';
+import '../../../core/services/auth_service.dart';
 import '../../../core/services/session_service.dart';
-import '../../../shared/widgets/stat_card.dart';
-import '../../../shared/widgets/primary_button.dart';
-import '../../../shared/widgets/truck_loader.dart';
+import '../../../design/design.dart';
+import '../../../shared/constants/cities.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
+import '../../../shared/widgets/industry_widgets.dart'
+    show formatKg, formatRupees;
+import 'home/city_picker.dart';
+import 'home/home_data.dart';
 
 class MHomeTab extends StatefulWidget {
   const MHomeTab({super.key});
@@ -28,400 +27,200 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
   @override
   void refresh() => _load();
 
-  ProfileModel? _profile;
-  List<ShipmentModel> _shipments = [];
-  bool _loading = true;
+  /// How far the first card reaches up over the navy header.
+  static const _overlap = 36.0;
+
+  ProfileModel? _profile = AuthService.profile.value;
+  HomeData? _data;
   Object? _error;
-  DashboardSummary _summary = const DashboardSummary();
+  int _run = 0;
+
+  final _from = TextEditingController();
+  final _to = TextEditingController();
+  bool _cityMissing = false;
+
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
+
+  bool get _canBook => _profile?.canBook ?? false;
 
   @override
   void initState() {
     super.initState();
-    _startClock();
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
     _load();
   }
 
   @override
   void dispose() {
     _clockTimer?.cancel();
+    _from.dispose();
+    _to.dispose();
     super.dispose();
   }
 
-  void _startClock() {
-    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
-  }
-
   Future<void> _load() async {
-    await SessionService.touch();
+    final run = ++_run;
     try {
-      _profile = await AuthService.getCurrentProfile();
-      if (_profile == null) {
-        if (mounted) context.go('/login');
+      await SessionService.touch();
+      final profile = await AuthService.getCurrentProfile();
+      if (!mounted || run != _run) return;
+      if (profile == null) {
+        context.go('/login');
         return;
       }
-      final (summary, recent) = await together(
-        industryRepository.dashboardSummary(),
-        industryRepository.listShipments(limit: 3),
-      );
-      if (!mounted) return;
       setState(() {
-        _summary = summary;
-        _shipments = recent.items;
-        _loading = false;
+        // Most goods leave from the company's own city. It can be changed.
+        if (_data == null &&
+            _from.text.isEmpty &&
+            kCities.containsKey(profile.city)) {
+          _from.text = profile.city!;
+        }
+        _profile = profile;
+      });
+      final data = await HomeData.load(
+        industryRepository,
+        canBook: profile.canBook,
+      );
+      if (!mounted || run != _run) return;
+      setState(() {
+        _data = data;
         _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || run != _run) return;
       // Keep the last figures on screen if only a refresh failed.
-      setState(() {
-        if (_loading) _error = e;
-        _loading = false;
-      });
+      if (_data == null) setState(() => _error = e);
     }
   }
 
   void _retry() {
-    setState(() {
-      _error = null;
-      _loading = true;
-    });
+    setState(() => _error = null);
     _load();
   }
 
-  String _count(int n) => _loading ? '—' : '$n';
-
-  String _greeting() {
+  String get _greeting {
     final h = _now.hour;
-    if (h >= 5 && h < 12) return 'Good morning';
-    if (h >= 12 && h < 17) return 'Good afternoon';
-    return 'Good evening';
+    final part = h >= 5 && h < 12
+        ? 'morning'
+        : h >= 12 && h < 17
+        ? 'afternoon'
+        : 'evening';
+    final name = _profile?.fullName?.trim().split(' ').first ?? '';
+    return name.isEmpty ? 'Good $part' : 'Good $part, $name';
   }
 
+  Future<void> _pick(TextEditingController field, String title) async {
+    final city = await pickCity(context, title);
+    if (city == null || !mounted) return;
+    setState(() {
+      field.text = city;
+      _cityMissing = false;
+    });
+  }
+
+  void _findTrucks() {
+    if (_from.text.isEmpty || _to.text.isEmpty) {
+      setState(() => _cityMissing = true);
+      showF1Toast(
+        context,
+        _from.text.isEmpty ? 'Choose the pickup city' : 'Choose the drop city',
+      );
+      return;
+    }
+    _book(_from.text, _to.text);
+  }
+
+  void _book(String from, String to) => context.go(
+    Uri(
+      path: '/m/create',
+      queryParameters: {'from': from, 'to': to},
+    ).toString(),
+  );
+
+  void _openShipments(int tab) => context.go('/m/shipments?tab=$tab');
+
+  /// The list has one tab for all moving shipments and one for delivered.
+  void _openStage(int stage) =>
+      _openShipments(stage == F1Status.delivered.stage ? 2 : 1);
+
   @override
-  Widget build(BuildContext context) {
-    final name = _profile?.fullName?.split(' ').first ?? '';
-    final recent = _shipments;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    // Dark clock and battery once the navy header has scrolled away.
+    value: SystemUiOverlayStyle.dark,
+    child: Scaffold(
+      backgroundColor: F1Colors.background,
       body: _error != null
-          ? LoadError(error: _error!, onRetry: _retry)
+          ? Column(
+              children: [
+                _header(),
+                Expanded(
+                  child: F1LoadFailed(
+                    title: 'Could not load',
+                    body: errorMessage(_error!),
+                    onRetry: _retry,
+                  ),
+                ),
+              ],
+            )
           : RefreshIndicator(
-              color: AppColors.primaryAmber,
+              color: F1Colors.navy,
               onRefresh: _load,
-              child: CustomScrollView(
-                slivers: [
-                  // Header
-                  SliverToBoxAdapter(
-                    child: Container(
-                      color: AppColors.primaryNavy,
-                      padding: EdgeInsets.only(
-                        top: MediaQuery.of(context).padding.top + 16,
-                        left: 20,
-                        right: 20,
-                        bottom: 24,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${_greeting()}, ${name.isEmpty ? "there" : name} 👋',
-                                      style: GoogleFonts.inter(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      DateFormat(
-                                        'EEEE, d MMMM yyyy',
-                                      ).format(_now),
-                                      style: GoogleFonts.inter(
-                                        fontSize: 12,
-                                        color: Colors.white.withValues(
-                                          alpha: 0.6,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: _summary.unread == 0
-                                    ? 'Notifications'
-                                    : 'Notifications, ${_summary.unread} unread',
-                                onPressed: () =>
-                                    context.push('/m/notifications'),
-                                icon: Badge(
-                                  isLabelVisible: _summary.unread > 0,
-                                  label: Text('${_summary.unread}'),
-                                  child: const Icon(
-                                    Icons.notifications_outlined,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              // Avatar
-                              GestureDetector(
-                                onTap: () => context.go('/m/profile'),
-                                child: Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primaryAmber,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      _profile?.initials ?? '--',
-                                      style: GoogleFonts.inter(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.supportDark,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-                          // Quick book buttons
-                          if (_profile?.canBook ?? false)
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: _QuickBookBtn(
-                                      label: 'Create Shipment',
-                                      icon: Icons.add_box_rounded,
-                                      onTap: () => context.go(
-                                        '/m/create?type=part_load',
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _QuickBookBtn(
-                                      label: 'Book Full Truck',
-                                      icon: Icons.local_shipping_rounded,
-                                      amber: false,
-                                      onTap: () => context.go(
-                                        '/m/create?type=full_load',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  SliverPadding(
-                    padding: const EdgeInsets.all(20),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        // Stats grid
-                        EvenGrid(
-                          minWidth: 130,
-                          perRow: const [4, 2],
-                          children: [
-                            StatCard(
-                              value: _count(_summary.active),
-                              label: 'Active Shipments',
-                              icon: Icons.inventory_2_rounded,
-                              color: AppColors.primaryAmber,
-                              onTap: () => context.go('/m/shipments?tab=1'),
-                            ),
-                            StatCard(
-                              value: _count(_summary.inTransit),
-                              label: 'In Transit',
-                              icon: Icons.local_shipping_rounded,
-                              color: const Color(0xFF8B5CF6),
-                              onTap: () => context.go('/m/shipments?tab=1'),
-                            ),
-                            StatCard(
-                              value: _count(_summary.delivered),
-                              label: 'Delivered',
-                              icon: Icons.check_circle_rounded,
-                              color: AppColors.supportGreen,
-                              onTap: () => context.go('/m/shipments?tab=2'),
-                            ),
-                            StatCard(
-                              value: _count(_summary.pending),
-                              label: 'Pending Assignment',
-                              icon: Icons.hourglass_top_rounded,
-                              color: AppColors.secondaryRed,
-                              onTap: () => context.go('/m/shipments?tab=0'),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 28),
-                        const SectionLabel('Expenses'),
-                        AppCard(
-                          onTap: () => context.push('/m/billing'),
-                          child: Column(
-                            children: [
-                              InfoRow(
-                                'Booked this month',
-                                _loading
-                                    ? '—'
-                                    : formatRupees(_summary.monthSpend),
-                              ),
-                              InfoRow(
-                                'Invoices to pay',
-                                _loading ? '—' : formatRupees(_summary.toPay),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 28),
-                        // Recent shipments
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: SectionLabel('Recent shipments', gap: 0),
-                            ),
-                            TextButton(
-                              onPressed: () => context.go('/m/shipments'),
-                              child: const Text('See all'),
-                            ),
-                          ],
-                        ),
-                        if (_loading)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 32),
-                            child: Center(
-                              child: TruckLoader(
-                                message: 'Fetching shipments...',
-                              ),
-                            ),
-                          )
-                        else if (recent.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(32),
-                            decoration: BoxDecoration(
-                              color: AppColors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Column(
-                              children: [
-                                const Icon(
-                                  Icons.inventory_2_outlined,
-                                  color: AppColors.textMuted,
-                                  size: 36,
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No shipments yet',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  _profile?.canBook ?? false
-                                      ? 'Create your first shipment to get started'
-                                      : 'Bookings made by your company will appear here',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    color: AppColors.textMuted,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                                if (_profile?.canBook ?? false) ...[
-                                  const SizedBox(height: 20),
-                                  SecondaryButton(
-                                    label: 'Create Shipment',
-                                    onTap: () => context.go('/m/create'),
-                                    icon: Icons.add_rounded,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          )
-                        else
-                          ...recent.map(
-                            (s) => Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: ShipmentCard(shipment: s),
-                            ),
-                          ),
-                      ]),
-                    ),
-                  ),
-                ],
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_header(), _body()],
+                ),
               ),
             ),
-    );
-  }
-}
+    ),
+  );
 
-// ── Quick Book Button ─────────────────────────────────────
-class _QuickBookBtn extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool amber;
-
-  const _QuickBookBtn({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-    this.amber = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final bgColor = amber
-        ? AppColors.primaryAmber
-        : Colors.white.withValues(alpha: 0.12);
-    final fgColor = amber ? AppColors.supportDark : Colors.white;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(12),
+  Widget _header() {
+    final unread = _data?.summary.unread ?? 0;
+    return F1Header(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          F1Space.gutter,
+          0,
+          F1Space.gutter,
+          // Room for the booking card, which only bookers have.
+          _canBook && _error == null ? _overlap + 16 : 0,
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: fgColor, size: 16),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: fgColor,
+            Row(
+              spacing: 8,
+              children: [
+                const F1Logo(),
+                const Spacer(),
+                F1IconButton(
+                  F1Icons.bell,
+                  label: 'Notifications',
+                  filled: F1Colors.navyMid,
+                  badge: unread,
+                  onTap: () => context.push('/m/notifications'),
                 ),
+                F1Avatar(
+                  _profile?.displayName ?? '',
+                  onTap: () => context.go('/m/profile'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Text(_greeting, style: F1Text.sub.copyWith(color: F1Colors.onNavy)),
+            const SizedBox(height: 4),
+            Semantics(
+              header: true,
+              child: Text(
+                _profile == null || _canBook
+                    ? 'Where is it going?'
+                    : 'Your shipments',
+                style: F1Text.claim.copyWith(color: F1Colors.onNavy),
               ),
             ),
           ],
@@ -429,4 +228,258 @@ class _QuickBookBtn extends StatelessWidget {
       ),
     );
   }
+
+  Widget _body() {
+    final data = _data;
+    final page = Padding(
+      padding: EdgeInsets.fromLTRB(
+        F1Space.gutter,
+        _canBook ? 0 : F1Space.s12,
+        F1Space.gutter,
+        // Moving the page up leaves a gap of its own below it.
+        _canBook ? 0 : F1Space.s24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_canBook) ...[_bookingCard(), const SizedBox(height: 24)],
+          if (data == null) const _Loading() else ..._sections(data),
+        ],
+      ),
+    );
+    if (!_canBook) return page;
+    // Up over the header. The card can be tapped there too.
+    return Transform.translate(offset: const Offset(0, -_overlap), child: page);
+  }
+
+  Widget _bookingCard() => F1Panel(
+    zones: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          _route(),
+          F1Button.go('Find trucks', onPressed: _findTrucks),
+        ],
+      ),
+    ],
+  );
+
+  /// The kit's field only hears taps on the city's name. Here each half does.
+  Widget _route() {
+    void from() => _pick(_from, 'Pickup city');
+    void to() => _pick(_to, 'Drop city');
+    return Stack(
+      children: [
+        F1RouteField(
+          from: _from,
+          to: _to,
+          error: _cityMissing,
+          onTapFrom: from,
+          onTapTo: to,
+        ),
+        Positioned.fill(
+          child: ExcludeSemantics(
+            child: Column(
+              children: [
+                for (final open in [from, to])
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: open,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _sections(HomeData data) => [
+    F1ListHead(
+      'On the road',
+      count: data.summary.active,
+      link: 'All shipments',
+      onLink: () => _openShipments(0),
+    ),
+    if (data.summary.total == 0)
+      F1Empty(
+        icon: F1Icons.shipments,
+        title: 'No shipments yet',
+        body: _canBook
+            ? 'Choose two cities above to book your first truck.'
+            : 'Bookings made by your company will show here.',
+      )
+    else
+      _road(data),
+    if (data.waiting > 0) ...[
+      const SizedBox(height: 24),
+      const F1ListHead('Needs you'),
+      F1Panel(
+        padding: EdgeInsets.zero,
+        zones: [
+          _CountRow(
+            title: 'Waiting for pickup',
+            sub: 'Booked, not collected yet',
+            count: data.waiting,
+            color: F1Colors.amberInk,
+            onTap: () => _openShipments(1),
+          ),
+        ],
+      ),
+    ],
+    if (_canBook && data.sendAgain.isNotEmpty) ...[
+      const SizedBox(height: 24),
+      const F1ListHead('Send again'),
+      F1Panel(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        zones: [for (final s in data.sendAgain) _again(s)],
+      ),
+    ],
+    const SizedBox(height: 24),
+    const F1ListHead('Money'),
+    F1Panel(
+      padding: EdgeInsets.zero,
+      zones: [
+        for (final (title, amount) in [
+          ('Booked this month', data.summary.monthSpend),
+          ('Invoices to pay', data.summary.toPay),
+        ])
+          F1Row(
+            title: title,
+            value: formatRupees(amount),
+            onTap: () => context.push('/m/billing'),
+          ),
+      ],
+    ),
+  ];
+
+  Widget _road(HomeData data) {
+    final stages = data.stages;
+    return F1Panel(
+      padding: EdgeInsets.zero,
+      zones: stages != null
+          ? [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: F1Stages(counts: stages, onTap: _openStage),
+              ),
+            ]
+          : [
+              // STATIC: five steps for a very busy company need a count per step
+              // in the server's dashboard summary. Until then, its three totals.
+              for (final (title, count, stage) in [
+                ('Booked', data.waiting, F1Status.booked),
+                ('On the way', data.summary.inTransit, F1Status.moving),
+                ('Delivered', data.summary.delivered, F1Status.delivered),
+              ])
+                _CountRow(
+                  title: title,
+                  count: count,
+                  onTap: () => _openStage(stage.stage),
+                ),
+            ],
+    );
+  }
+
+  Widget _again(ShipmentModel s) => Row(
+    spacing: 12,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            F1Route(s.pickupCity, s.receiverCity),
+            Text(
+              [
+                s.goodsDescription,
+                if (s.weight != null) formatKg(s.weight),
+              ].join(' · '),
+              style: F1Text.sub,
+            ),
+          ],
+        ),
+      ),
+      Semantics(
+        label: '${s.pickupCity} to ${s.receiverCity}',
+        child: F1Button(
+          'Book',
+          kind: F1ButtonKind.ghost,
+          small: true,
+          expand: false,
+          onPressed: () => _book(s.pickupCity, s.receiverCity),
+        ),
+      ),
+    ],
+  );
+}
+
+/// A row that ends in a large count and opens the list behind it.
+class _CountRow extends StatelessWidget {
+  const _CountRow({
+    required this.title,
+    required this.count,
+    required this.onTap,
+    this.sub,
+    this.color,
+  });
+
+  final String title;
+  final String? sub;
+  final int count;
+  final Color? color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => F1Row(
+    title: title,
+    sub: sub,
+    onTap: onTap,
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        Flexible(
+          child: Text(
+            '$count',
+            style: F1Text.heading.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const F1Icon(F1Icons.chevron, size: 18, color: F1Colors.ink3),
+      ],
+    ),
+  );
+}
+
+/// Grey shapes where the sections will be.
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Getting your shipments',
+    child: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(height: 12),
+        F1Skeleton(width: 140, height: 24),
+        SizedBox(height: 12),
+        F1Skeleton(height: 92, radius: F1Radius.card),
+        SizedBox(height: 36),
+        F1Skeleton(width: 110, height: 24),
+        SizedBox(height: 12),
+        F1Skeleton(height: 66, radius: F1Radius.card),
+        SizedBox(height: 36),
+        F1Skeleton(width: 120, height: 24),
+        SizedBox(height: 12),
+        F1Skeleton(height: 144, radius: F1Radius.card),
+      ],
+    ),
+  );
 }

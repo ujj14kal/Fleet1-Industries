@@ -7,13 +7,12 @@ import 'package:fleet1_app/core/services/location_book_service.dart';
 import 'package:fleet1_app/core/services/pdf_service.dart';
 import 'package:fleet1_app/core/services/pricing_service.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
-import 'package:fleet1_app/core/constants/app_colors.dart';
+import 'package:fleet1_app/design/design.dart';
 import 'package:fleet1_app/shared/constants/truck_catalogue.dart';
 import 'package:fleet1_app/shared/constants/weight_limits.dart';
 import 'package:fleet1_app/shared/widgets/industry_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final store = SampleStore.instance;
@@ -57,7 +56,6 @@ Future<void> tap(WidgetTester tester, Finder f) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -199,15 +197,15 @@ void main() {
   group('screens fit a small phone', () {
     final routes = <String, (String Function(), String)>{
       'home': (() => '/m/home', 'Invoices to pay'),
-      'shipments': (() => '/m/shipments', 'My Shipments'),
-      'booking': (() => '/m/create', 'New Booking'),
-      'tracking': (() => '/m/tracking', 'GPS updated'),
+      'shipments': (() => '/m/shipments', 'Shipments'),
+      'booking': (() => '/m/create', 'New shipment'),
+      'tracking': (() => '/m/tracking', '2 trucks on the road'),
       'profile': (() => '/m/profile', 'Billing and payments'),
       'locations': (() => '/m/locations', 'Add pickup location'),
-      'team': (() => '/m/team', 'Add Person'),
+      'team': (() => '/m/team', 'Add person'),
       'billing': (() => '/m/billing', 'To pay'),
       'notifications': (() => '/m/notifications', 'Mark all read'),
-      'reset': (() => '/forgot-password', 'Send Code'),
+      'reset': (() => '/forgot-password', 'Send code'),
       'login': (() => '/login', 'First login or forgot password?'),
       'detail': (
         () => '/m/shipment/${store.shipments.last.id}',
@@ -234,51 +232,60 @@ void main() {
     }
   });
 
+  /// Fills one end of the trip, all but its city.
+  Future<void> typeStop(
+    WidgetTester tester,
+    String name,
+    String address,
+  ) async {
+    await type(tester, name, 'Someone');
+    await type(tester, 'Phone', '9000000006');
+    await type(tester, address, 'Plot 1');
+    await type(tester, 'PIN code', '110001');
+  }
+
+  Future<void> typeRoute(WidgetTester tester) async {
+    await typeStop(tester, 'Contact name', 'Pickup address');
+    for (final (hint, city) in [
+      ('Choose pickup city', 'Agra'),
+      ('Choose delivery city', 'Ajmer'),
+    ]) {
+      await tap(tester, find.widgetWithText(TextField, hint));
+      await tap(tester, find.text(city).last);
+    }
+    await tap(tester, find.widgetWithText(TextField, 'Choose a date'));
+    await tap(tester, find.text('OK'));
+    await tap(tester, find.text('Next'));
+  }
+
   testWidgets('booking: price is shown before anything is booked', (
     tester,
   ) async {
     await open(tester, '/m/create');
     final before = store.shipments.length;
 
-    await tap(tester, find.text('See Price'));
+    await tap(tester, find.text('Next'));
+    expect(find.text('Select the pickup city.'), findsOneWidget);
+    await typeRoute(tester);
+
+    await tap(tester, find.text('Next'));
     expect(find.text('Describe the goods.'), findsOneWidget);
+    await type(tester, 'Goods', 'Test goods');
+    await type(tester, 'Units', '3');
+    await type(tester, 'Total weight', '500');
+    await tap(tester, find.text('Next'));
+    await tap(tester, find.text('Next'));
 
-    await type(tester, 'Goods Description *', 'Test goods');
-    await type(tester, 'Packages *', '3');
-    await type(tester, 'Total weight (kg) *', '500');
-    for (final (title, city) in [('Pickup', 'Agra'), ('Delivery', 'Ajmer')]) {
-      await type(tester, '$title contact name *', 'Someone');
-      await type(tester, '$title phone *', '9000000006');
-      await type(tester, '$title address *', 'Plot 1');
-      await type(tester, '$title PIN code *', '110001');
-      final drop = find.descendant(
-        of: find
-            .ancestor(
-              of: find.text('$title city *'),
-              matching: find.byType(Column),
-            )
-            .first,
-        matching: find.byType(DropdownButtonFormField<String>),
-      );
-      await tap(tester, drop);
-      await tap(tester, find.text(city).last);
-    }
-    await tap(tester, find.text('Choose pickup date *'));
-    await tap(tester, find.text('OK'));
-    await tap(tester, find.text('See Price'));
+    await typeStop(tester, 'Name', 'Delivery address');
+    await tap(tester, find.text('Review'));
 
-    expect(find.text('Review & Price'), findsOneWidget);
+    expect(find.text('Review and price'), findsOneWidget);
     expect(store.shipments.length, before);
 
-    await tester.dragUntilVisible(
-      find.textContaining('Confirm Booking'),
-      find.byType(ListView).last,
-      const Offset(0, -200),
-    );
-    await tap(tester, find.textContaining('Confirm Booking'));
+    await tap(tester, find.textContaining('Confirm booking'));
     expect(store.shipments.length, before + 1);
     expect(store.tags[store.shipments.first.id], hasLength(3));
-    expect(find.text('Shipment Booked!'), findsOneWidget);
+    expect(find.text('Shipment booked'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
@@ -286,21 +293,31 @@ void main() {
 
   testWidgets('truck cards show spare or extra weight', (tester) async {
     await open(tester, '/m/create');
-    await tap(tester, find.text('Full Truck'));
-    await type(tester, 'Total weight (kg) *', '9000.5');
-    await settle(tester);
+    await typeRoute(tester);
+    await type(tester, 'Goods', 'Test goods');
+    await type(tester, 'Units', '3');
+    await type(tester, 'Total weight', '9000.5');
+    await tap(tester, find.text('Next'));
+    await tap(tester, find.text('Full truck'));
     // 10,000 kg truck, and the 9,000 kg truck that is half a kilogram too small.
-    expect(find.text('Under limit · 999 kg spare'), findsWidgets);
-    expect(find.text('Over limit · 1 kg over'), findsWidgets);
+    expect(find.text('Under limit'), findsWidgets);
+    expect(find.text('999 kg spare'), findsWidgets);
+    expect(find.text('Over limit'), findsWidgets);
+    expect(find.text('1 kg over'), findsWidgets);
     expect(find.textContaining('Red trucks are too small'), findsOneWidget);
 
-    await tap(tester, find.text('Over limit · 1 kg over').first);
+    // Of the trucks, not of the two ways to travel.
+    int chosen() => tester
+        .widgetList<F1TruckCard>(find.byType(F1TruckCard))
+        .where((c) => c.selected && c.title != 'Full truck')
+        .length;
+    await tap(tester, find.text('1 kg over').first);
     expect(find.textContaining('which is 1 kg over'), findsOneWidget);
     expect(find.text('See the official government rule'), findsOneWidget);
     await tap(tester, find.text('Choose another truck'));
-    expect(find.byIcon(Icons.check_rounded), findsNothing);
-    await tap(tester, find.text('Under limit · 999 kg spare').first);
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(chosen(), 0);
+    await tap(tester, find.text('999 kg spare').first);
+    expect(chosen(), 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
@@ -312,7 +329,8 @@ void main() {
     await open(tester, '/splash');
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
-    expect(find.text('Sign In'), findsOneWidget);
+    await tap(tester, find.text('Get Started'));
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.textContaining('Manufacturer'), findsNothing);
     expect(find.textContaining('Transporter'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -351,8 +369,8 @@ void main() {
           .style
           ?.color;
     }
-    expect(colors[true], AppColors.white);
-    expect(colors[false], AppColors.primaryNavy);
+    expect(colors[true], F1Colors.surface);
+    expect(colors[false], F1Colors.navy);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
   });
@@ -363,12 +381,13 @@ void main() {
     double left() =>
         tester.getBottomLeft(find.byType(CustomScrollView)).dy - top();
     final resting = top();
+    expect(find.text('HR 55 XX 0002').hitTestable(), findsOneWidget);
 
     // By the button, and back.
     await tester.tap(find.byTooltip('Show the full map'));
     await settle(tester);
     expect(left(), lessThan(100));
-    expect(find.text('GPS updated').hitTestable(), findsNothing);
+    expect(find.text('HR 55 XX 0002').hitTestable(), findsNothing);
     expect(find.byTooltip('Show the details').hitTestable(), findsOneWidget);
     await tester.tap(find.byTooltip('Show the details'));
     await settle(tester);
@@ -442,13 +461,13 @@ void main() {
       await open(tester, '/m/billing');
       final paid = store.invoices.firstWhere((i) => i.isPaid);
       final open1 = store.invoices.firstWhere((i) => !i.isPaid);
-      await tap(tester, find.widgetWithText(ChoiceChip, 'Paid'));
+      await tap(tester, find.widgetWithText(F1ChoicePill, 'Paid'));
       expect(find.text(paid.number), findsOneWidget);
       expect(find.text(open1.number), findsNothing);
       await tester.enterText(find.byType(TextField).first, open1.number);
       await settle(tester);
-      expect(find.text('No invoice matches.'), findsOneWidget);
-      await tap(tester, find.widgetWithText(ChoiceChip, 'All'));
+      expect(find.text('No invoice matches'), findsOneWidget);
+      await tap(tester, find.widgetWithText(F1ChoicePill, 'All'));
       expect(find.text(open1.number), findsWidgets);
       expect(find.text(paid.number), findsNothing);
       await tap(tester, find.byTooltip('Clear search'));
@@ -474,7 +493,12 @@ void main() {
       await settle(tester);
       expect(
         tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, s.displayCode))
+            .widget<ChoiceChip>(
+              find.widgetWithText(
+                ChoiceChip,
+                '${s.displayCode} · ${s.receiverCity}',
+              ),
+            )
             .selected,
         isTrue,
       );

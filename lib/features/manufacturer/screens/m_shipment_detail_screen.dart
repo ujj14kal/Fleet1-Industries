@@ -2,21 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/models/shipment_model.dart';
-import '../../../core/services/auth_service.dart';
 import '../../../core/repositories/industry_repository.dart';
+import '../../../core/services/auth_service.dart';
 import '../../../core/services/pdf_service.dart';
+import '../../../design/design.dart';
 import '../../../shared/widgets/async_load.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
-import '../../../shared/widgets/industry_widgets.dart';
-import '../../../shared/widgets/primary_button.dart';
-import '../../../shared/widgets/shipment_timeline.dart';
-import '../../../shared/widgets/stat_card.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
+import '../../../shared/widgets/industry_widgets.dart'
+    show formatDate, formatKg, formatRupees, goBack;
+import 'm_shipment_parts.dart';
 
 class MShipmentDetailScreen extends StatefulWidget {
   final String shipmentId;
@@ -81,7 +78,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
         await PdfService.bookingReceipt(s, profile),
       );
     } catch (_) {
-      if (mounted) showMessage(context, 'Could not create the PDF.');
+      if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
   }
 
@@ -89,178 +86,440 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
   Widget build(BuildContext context) {
     final s = _shipment;
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: Fleet1AppBar(
-        title: s?.displayCode ?? 'Shipment',
-        onBack: () => goBack(context, '/m/shipments'),
-      ),
-      body: whenLoaded(
-        () => s == null
-            ? const Center(child: Text('Shipment not found.'))
-            : _body(s),
+      backgroundColor: F1Colors.background,
+      body: Column(
+        children: [
+          F1Header.bar(
+            title: 'Shipment details',
+            onBack: () => goBack(context, '/m/shipments'),
+          ),
+          Expanded(
+            child: loading
+                ? const _Skeleton()
+                : error != null
+                ? ShipmentLoadFailed(error: error!, onRetry: load)
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(F1Space.gutter),
+                    child: s == null
+                        ? F1Empty(
+                            icon: F1Icons.shipments,
+                            title: 'Shipment not found',
+                            body: 'It may belong to another company',
+                            action: 'See all shipments',
+                            onAction: () => context.go('/m/shipments'),
+                          )
+                        : _body(s),
+                  ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _body(ShipmentModel s) {
-    const gap = SizedBox(height: 24);
-    const small = SizedBox(height: 10);
-    return ListView(
-      padding: const EdgeInsets.all(20),
+    final status = F1Status.of(s.status);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: F1Space.s12,
       children: [
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  StatusBadge(status: s.status),
-                  if (s.loadTypeRequired != null)
-                    LoadTypeBadge(loadType: s.loadTypeRequired!),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                s.route,
-                style: GoogleFonts.inter(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                'Booked ${formatDateTime(s.createdAt)}',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              if (s.isTrackable) ...[
-                const SizedBox(height: 16),
-                PrimaryButton(
-                  label: 'Track Truck',
-                  icon: Icons.location_on_rounded,
-                  onTap: () => context.go('/m/tracking?id=${s.id}'),
-                ),
-              ],
-            ],
-          ),
-        ),
-        gap,
-        const SectionLabel('Tags and documents'),
-        ActionTile(
-          icon: Icons.qr_code_2_rounded,
-          title: 'Package QR tags',
-          subtitle: '${s.quantity ?? 1} to print and attach',
-          onTap: () => context.push('/m/shipment/${s.id}/tags'),
-        ),
-        small,
-        ActionTile(
-          icon: Icons.receipt_long_outlined,
-          title: 'Booking receipt',
-          subtitle: 'PDF',
-          onTap: () => _receipt(s),
-        ),
-        small,
-        ActionTile(
-          icon: Icons.verified_outlined,
-          title: 'Delivery proof',
-          subtitle: _proof == null
-              ? 'Available after delivery'
-              : 'Received by ${_proof!.receivedBy}',
-          onTap: _proof == null
-              ? null
-              : () => context.push('/m/shipment/${s.id}/proof'),
-        ),
-        small,
-        ActionTile(
-          icon: Icons.request_quote_outlined,
-          title: 'Invoice',
-          subtitle: _invoice == null
-              ? 'Available after delivery'
-              : '${_invoice!.number} · ${_invoice!.statusLabel}',
-          onTap: _invoice == null
-              ? null
-              : () => context.push('/m/invoice/${_invoice!.id}'),
-        ),
-        gap,
-        const SectionLabel('Vehicle'),
-        AppCard(
-          child: Column(
-            children: [
-              if (s.truckTypeRequired != null)
-                InfoRow('Type', s.truckTypeLabel),
-              InfoRow('Truck number', s.truckNumber ?? 'Not assigned yet'),
-              if (s.driverName != null) InfoRow('Driver', s.driverName!),
-              if (s.driverPhone != null)
-                InfoRow('Driver phone', s.driverPhone!),
-            ],
-          ),
-        ),
-        gap,
-        const SectionLabel('Pickup and delivery'),
-        AppCard(
-          child: Column(
-            children: [
-              InfoRow(
-                'Pickup',
-                _join([s.pickupAddress, s.pickupCity, s.pickupPincode]),
-              ),
-              if (s.pickupContactName != null)
-                InfoRow(
-                  'Pickup contact',
-                  _join([s.pickupContactName, s.pickupContactPhone]),
-                ),
-              if (s.pickupDate != null)
-                InfoRow('Pickup date', formatDate(s.pickupDate!)),
-              if (s.pickupInstructions != null)
-                InfoRow('Instructions', s.pickupInstructions!),
-              const Divider(color: AppColors.border),
-              InfoRow(
-                'Delivery',
-                _join([s.receiverAddress, s.receiverCity, s.receiverPincode]),
-              ),
-              InfoRow('Receiver', _join([s.receiverName, s.receiverPhone])),
-            ],
-          ),
-        ),
-        gap,
-        const SectionLabel('Goods'),
-        AppCard(
-          child: Column(
-            children: [
-              InfoRow('Description', s.goodsDescription),
-              InfoRow(
-                'Packages',
-                '${s.quantity ?? '—'} × ${s.packagingType ?? 'package'}',
-              ),
-              InfoRow('Weight', formatKg(s.weight)),
-            ],
-          ),
-        ),
-        if (s.quote case final q?) ...[
-          gap,
-          const SectionLabel('Price agreed at booking'),
-          AppCard(
-            child: Column(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              spacing: 12,
               children: [
-                InfoRow('Freight', formatRupees(q.freight)),
-                if (q.handling > 0)
-                  InfoRow('Package handling', formatRupees(q.handling)),
-                InfoRow(q.gstLabel, formatRupees(q.gst)),
-                InfoRow('Total', formatRupees(q.total), strong: true),
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      shipmentPlace(s),
+                      style: F1Text.heading.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                F1AtMost(share: .4, child: F1Badge(status)),
               ],
             ),
+            if (_news(s, status) case final news?)
+              Text(news, style: F1Text.sub),
+          ],
+        ),
+        if (s.truckNumber != null)
+          _DriverCard(shipment: s)
+        else if (status.stage == 0)
+          const _WaitingCard(),
+        if (s.isTrackable)
+          F1Button.go(
+            'Track truck',
+            onPressed: () => context.go('/m/tracking?id=${s.id}'),
           ),
-        ],
-        gap,
-        const SectionLabel('Status history'),
-        AppCard(child: ShipmentTimeline(updates: _updates)),
+        F1Panel(
+          padding: EdgeInsets.zero,
+          zones: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 12,
+                children: [
+                  Flexible(child: Text(s.displayCode, style: F1Text.name)),
+                  Flexible(
+                    child: Text(
+                      'Booked ${_dayAndTime(s.createdAt)}',
+                      textAlign: TextAlign.end,
+                      style: F1Text.sub,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: _Path(from: s.pickupCity, to: s.receiverCity),
+            ),
+            F1Specs([
+              ('Goods', s.goodsDescription),
+              ('Units', '${s.quantity ?? '—'}'),
+              ('Weight', formatKg(s.weight)),
+            ]),
+          ],
+        ),
+        F1Panel(
+          zones: [
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Receiver in ${s.receiverCity}', style: F1Text.sub),
+                      Text(s.receiverName, style: F1Text.name),
+                    ],
+                  ),
+                ),
+                if (canCall(s.receiverPhone))
+                  _CallButton(name: s.receiverName, phone: s.receiverPhone),
+              ],
+            ),
+          ],
+        ),
+        F1Panel(
+          zones: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: 12,
+              children: [
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text('Track history', style: F1Text.heading),
+                  ),
+                ),
+                if (_updates.isNotEmpty)
+                  Flexible(
+                    child: Text(
+                      _updates.length == 1
+                          ? '1 update'
+                          : '${_updates.length} updates',
+                      textAlign: TextAlign.end,
+                      style: F1Text.sub,
+                    ),
+                  ),
+              ],
+            ),
+            if (_updates.isEmpty)
+              Text('No updates yet', style: F1Text.sub)
+            else
+              F1Timeline(shipmentEvents(s, _updates)),
+          ],
+        ),
+        _section('Tags and documents', [
+          F1Row(
+            title: 'Package QR tags',
+            sub: '${s.quantity ?? 1} to print and attach',
+            onTap: () => context.push('/m/shipment/${s.id}/tags'),
+          ),
+          F1Row(title: 'Booking receipt', sub: 'PDF', onTap: () => _receipt(s)),
+          F1Row(
+            title: 'Delivery proof',
+            sub: _proof == null
+                ? 'Available after delivery'
+                : 'Received by ${_proof!.receivedBy}',
+            onTap: _proof == null
+                ? null
+                : () => context.push('/m/shipment/${s.id}/proof'),
+          ),
+          F1Row(
+            title: 'Invoice',
+            sub: _invoice == null
+                ? 'Available after delivery'
+                : '${_invoice!.number} · ${_invoice!.statusLabel}',
+            onTap: _invoice == null
+                ? null
+                : () => context.push('/m/invoice/${_invoice!.id}'),
+          ),
+        ]),
+        _section('Pickup and delivery', [
+          if (joinFilled([s.pickupAddress, s.pickupCity, s.pickupPincode])
+              case final pickup?)
+            F1Fact('Pickup', pickup),
+          if (joinFilled([s.pickupContactName, s.pickupContactPhone])
+              case final contact?)
+            F1Fact('Pickup contact', contact),
+          if (s.pickupDate != null)
+            F1Fact('Pickup date', formatDate(s.pickupDate!)),
+          if (joinFilled([s.pickupInstructions]) case final note?)
+            F1Fact('Instructions', note),
+          if (joinFilled([s.receiverAddress, s.receiverCity, s.receiverPincode])
+              case final delivery?)
+            F1Fact('Delivery', delivery),
+          F1Fact('Receiver phone', s.receiverPhone),
+        ]),
+        _section('Load and truck', [
+          F1Fact(
+            'Packages',
+            '${s.quantity ?? '—'} × ${s.packagingType ?? 'package'}',
+          ),
+          if (s.loadTypeRequired != null) F1Fact('Load', s.loadTypeFullLabel),
+          if (s.truckTypeRequired != null)
+            F1Fact('Truck type', s.truckTypeLabel),
+          F1Fact('Truck number', s.truckNumber ?? 'Not assigned yet'),
+          if (s.driverName != null) F1Fact('Driver', s.driverName!),
+          if (s.driverPhone != null) F1Fact('Driver phone', s.driverPhone!),
+        ]),
+        if (s.quote case final q?)
+          _section('Price agreed at booking', [
+            F1Fact('Freight', formatRupees(q.freight)),
+            if (q.handling > 0)
+              F1Fact('Package handling', formatRupees(q.handling)),
+            F1Fact(q.gstLabel, formatRupees(q.gst)),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 16,
+                children: [
+                  Flexible(child: Text('Total', style: F1Text.name)),
+                  Flexible(
+                    child: Text(
+                      formatRupees(q.total),
+                      textAlign: TextAlign.end,
+                      style: F1Text.name,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ]),
+        if (status.stage == 0) _cancel(),
       ],
     );
   }
 
-  String _join(List<String?> parts) =>
-      parts.where((p) => p != null && p.isNotEmpty).join(', ');
+  /// Before a truck has the goods, as the last thing on the page.
+  // STATIC: needs a call that cancels a booking and says if a fee applies.
+  Widget _cancel() => Padding(
+    padding: const EdgeInsets.only(top: F1Space.s8),
+    child: F1Button(
+      'Cancel shipment',
+      kind: F1ButtonKind.danger,
+      onPressed: () =>
+          showF1Toast(context, 'Coming soon. This shipment is not cancelled.'),
+    ),
+  );
+
+  Widget _section(String title, List<Widget> zones) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: F1Space.s8),
+      F1ListHead(title),
+      F1Panel(padding: EdgeInsets.zero, zones: zones),
+    ],
+  );
+
+  /// The newest thing known, under the heading.
+  String? _news(ShipmentModel s, F1Status status) {
+    if (status.stage == 0) {
+      return s.pickupDate == null
+          ? null
+          : 'Pickup planned for ${shipmentDay(s.pickupDate!)}';
+    }
+    if (s.isActive) return shipmentArrival;
+    final at = _proof?.deliveredAt ?? _updates.lastOrNull?.createdAt;
+    if (at == null) return null;
+    return status == F1Status.delivered
+        ? 'Delivered on ${_dayAndTime(at)}'
+        : 'Updated ${_dayAndTime(at)}';
+  }
+
+  static String _dayAndTime(DateTime at) =>
+      '${shipmentDay(at)}, ${shipmentTime(at)}';
+}
+
+/// From and to, joined by a line that grows with the text.
+class _Path extends StatelessWidget {
+  const _Path({required this.from, required this.to});
+  final String from;
+  final String to;
+
+  @override
+  Widget build(BuildContext context) {
+    final city = F1Text.title.copyWith(height: 26 / 22);
+    Widget stop(String name, String what) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 12,
+      children: [
+        Expanded(child: Text(name, style: city)),
+        F1AtMost(share: .4, child: Text(what, style: F1Text.sub)),
+      ],
+    );
+    // To the middle of the first and the last line of text.
+    final inset = MediaQuery.textScalerOf(context).scale(13) - 5;
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: inset,
+          bottom: inset,
+          width: 10,
+          child: const F1RouteLine(),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 26),
+          child: Column(
+            spacing: 16,
+            children: [stop(from, pickupGate), stop(to, 'Delivery')],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CallButton extends StatelessWidget {
+  const _CallButton({required this.name, required this.phone});
+  final String name;
+  final String phone;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Call $name',
+    button: true,
+    excludeSemantics: true,
+    onTap: () => callPhone(context, phone),
+    child: F1Button(
+      'Call',
+      kind: F1ButtonKind.ghost,
+      small: true,
+      expand: false,
+      onPressed: () => callPhone(context, phone),
+    ),
+  );
+}
+
+/// The outline shared by the two cards about the truck.
+class _TruckCard extends StatelessWidget {
+  const _TruckCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: F1Colors.surface,
+      borderRadius: F1Radius.md,
+      border: Border.all(color: F1Colors.line),
+    ),
+    child: Row(spacing: 12, children: children),
+  );
+}
+
+class _DriverCard extends StatelessWidget {
+  const _DriverCard({required this.shipment});
+  final ShipmentModel shipment;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = shipment.driverName;
+    return _TruckCard(
+      children: [
+        if (name != null) F1Avatar(name, size: 44, navy: true),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 3,
+            children: [
+              Text(name ?? 'Your truck', style: F1Text.rowName),
+              F1Plate(shipment.truckNumber!),
+            ],
+          ),
+        ),
+        if (canCall(shipment.driverPhone))
+          _CallButton(name: name ?? 'driver', phone: shipment.driverPhone!),
+      ],
+    );
+  }
+}
+
+class _WaitingCard extends StatelessWidget {
+  const _WaitingCard();
+
+  @override
+  Widget build(BuildContext context) => _TruckCard(
+    children: [
+      ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: 28,
+          child: CircularProgressIndicator(
+            // Stands still for people who ask their phone for less movement.
+            value: MediaQuery.disableAnimationsOf(context) ? .25 : null,
+            strokeWidth: 3,
+            color: F1Colors.amber,
+            backgroundColor: F1Colors.line,
+          ),
+        ),
+      ),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 3,
+          children: [
+            Text('Waiting for a truck', style: F1Text.rowName),
+            Text('You will see its number plate here', style: F1Text.sub),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The shape of the page while it loads.
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) => const SingleChildScrollView(
+    physics: NeverScrollableScrollPhysics(),
+    padding: EdgeInsets.all(F1Space.gutter),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: F1Space.s12,
+      children: [
+        F1Skeleton(width: 160, height: 25),
+        F1Skeleton(width: 200, height: 14),
+        F1Skeleton(height: 70, radius: F1Radius.md),
+        F1Skeleton(height: 240, radius: F1Radius.card),
+        F1Skeleton(height: 80, radius: F1Radius.card),
+        F1Skeleton(height: 280, radius: F1Radius.card),
+      ],
+    ),
+  );
 }

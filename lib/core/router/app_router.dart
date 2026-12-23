@@ -10,14 +10,16 @@ import '../../features/manufacturer/screens/m_delivery_proof_screen.dart';
 import '../../features/manufacturer/screens/m_invoice_screen.dart';
 import '../../features/manufacturer/screens/m_locations_screen.dart';
 import '../../features/manufacturer/screens/m_notifications_screen.dart';
+import '../../features/manufacturer/screens/m_settings_screen.dart';
 import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
+import '../../features/auth/intro_screen.dart';
+import '../../features/auth/phone_login_screen.dart';
+import '../../features/auth/signup/sign_up_screen.dart';
 import '../models/shipment_model.dart';
 import '../services/auth_service.dart';
-import '../../features/demo/demo_ios_screen.dart';
-import '../../features/demo/demo_android_screen.dart';
 
 final _rootKey = GlobalKey<NavigatorState>();
 
@@ -29,6 +31,12 @@ final appRouter = GoRouter(
 
     // ── Login ─────────────────────────────────────────────
     GoRoute(path: '/login', builder: (_, __) => const MLoginScreen()),
+    GoRoute(path: '/intro', builder: (_, _) => const IntroScreen()),
+    GoRoute(
+      path: '/sign-in/phone',
+      builder: (_, _) => const PhoneLoginScreen(),
+    ),
+    GoRoute(path: '/signup', builder: (_, _) => const SignUpScreen()),
 
     // ── Shipment confirmation (outside shell) ─────────────
     GoRoute(
@@ -103,6 +111,8 @@ final appRouter = GoRouter(
                   : '/m/home',
               builder: (_, state) => MCreateTab(
                 initialLoadType: state.uri.queryParameters['type'],
+                initialFrom: state.uri.queryParameters['from'],
+                initialTo: state.uri.queryParameters['to'],
               ),
             ),
           ],
@@ -122,16 +132,13 @@ final appRouter = GoRouter(
               path: '/m/profile',
               builder: (_, __) => const MProfileTab(),
             ),
+            GoRoute(
+              path: '/m/settings',
+              builder: (_, _) => const MSettingsScreen(),
+            ),
           ],
         ),
       ],
-    ),
-
-    // ── Demo preview routes (non-production) ──────────────
-    GoRoute(path: '/demo/ios', builder: (_, __) => const DemoIosScreen()),
-    GoRoute(
-      path: '/demo/android',
-      builder: (_, __) => const DemoAndroidScreen(),
     ),
   ],
 );

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/app_config.dart';
 import 'core/config/supabase_config.dart';
@@ -9,10 +8,6 @@ import 'core/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Disable runtime font fetching — use bundled Inter font from assets instead.
-  // This prevents crashes on iOS 26 simulator (objective_c FFI incompatibility).
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   // Lock to portrait mode
   await SystemChrome.setPreferredOrientations([

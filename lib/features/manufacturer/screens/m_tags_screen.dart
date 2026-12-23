@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/pdf_service.dart';
+import '../../../design/design.dart';
 import '../../../shared/widgets/async_load.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
-import '../../../shared/widgets/industry_widgets.dart';
-import '../../../shared/widgets/list_tools.dart';
-import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/industry_widgets.dart' show goBack;
+import '../../../shared/widgets/list_tools.dart' show matchesSearch;
+import 'm_shipment_parts.dart';
 
 class MTagsScreen extends StatefulWidget {
   final String shipmentId;
@@ -59,144 +57,159 @@ class _MTagsScreenState extends State<MTagsScreen> with AsyncLoad<MTagsScreen> {
         await PdfService.tags(s, _tags),
       );
     } catch (_) {
-      if (mounted) showMessage(context, 'Could not create the PDF.');
+      if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
     if (mounted) setState(() => _printing = false);
   }
 
-  void _show(PackageTag tag) => showDialog<void>(
-    context: context,
-    builder: (_) => Dialog(
-      backgroundColor: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(
-              dimension: 240,
-              child: QrImageView(data: tag.qrData, semanticsLabel: 'QR code'),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              tag.packageId,
-              style: GoogleFonts.inter(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Text(tag.printedCode),
-            Text('Package ${tag.number} of ${tag.total}'),
-          ],
+  void _show(PackageTag tag) => showF1Sheet<void>(
+    context,
+    title: tag.packageId,
+    builder: (_) => Column(
+      spacing: 4,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 240),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: QrImageView(data: tag.qrData, semanticsLabel: 'QR code'),
+          ),
         ),
-      ),
+        Text(tag.printedCode, textAlign: TextAlign.center, style: F1Text.name),
+        Text(
+          'Package ${tag.number} of ${tag.total}',
+          textAlign: TextAlign.center,
+          style: F1Text.sub,
+        ),
+      ],
     ),
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: Fleet1AppBar(
-      title: 'Package QR Tags',
-      onBack: () => goBack(context),
-    ),
-    body: whenLoaded(() {
-      final tags = _found();
-      return _shipment == null || _tags.isEmpty
-          ? const Center(child: Text('No tags for this shipment.'))
-          : Column(
-              children: [
-                Expanded(
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                        sliver: SliverList.list(
-                          children: [
-                            const Notice(
-                              'Print these and attach one to each package. They '
-                              'are scanned at pickup and again at delivery.',
-                            ),
-                            if (_tags.length > 8) ...[
-                              const SizedBox(height: 12),
-                              SearchBox(
-                                hint: 'Find a package by its number',
-                                controller: _search,
-                                onSearch: (_) => setState(() {}),
-                              ),
-                            ],
-                            if (tags.isEmpty) ...[
-                              const SizedBox(height: 24),
-                              const Center(child: Text('No package matches.')),
-                            ],
-                          ],
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.all(20),
-                        sliver: SliverGrid.builder(
-                          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 220,
-                            // The QR stays the same size when letters are large.
-                            mainAxisExtent:
-                                160 +
-                                MediaQuery.textScalerOf(context).scale(40),
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                          ),
-                          itemCount: tags.length,
-                          itemBuilder: (_, i) => AppCard(
-                            onTap: () => _show(tags[i]),
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              children: [
-                                Expanded(
-                                  child: QrImageView(
-                                    data: tags[i].qrData,
-                                    padding: EdgeInsets.zero,
-                                    semanticsLabel: 'QR code',
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                FittedBox(
-                                  child: Text(
-                                    tags[i].packageId,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '${tags[i].number} of ${tags[i].total}',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                    child: PrimaryButton(
-                      label: 'Print or Share ${_tags.length} Tags',
-                      icon: Icons.print_outlined,
-                      loading: _printing,
-                      onTap: _print,
+  Widget build(BuildContext context) {
+    final ready = !loading && error == null;
+    final hasTags = ready && _shipment != null && _tags.isNotEmpty;
+    return Scaffold(
+      backgroundColor: F1Colors.background,
+      body: Column(
+        children: [
+          F1Header.bar(
+            title: 'Package QR Tags',
+            onBack: () => goBack(context),
+            child: hasTags && _tags.length > 8
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: F1Space.gutter,
+                    ),
+                    child: ShipmentSearch(
+                      placeholder: 'Package number',
+                      controller: _search,
+                      onSearch: (_) => setState(() {}),
+                    ),
+                  )
+                : null,
+          ),
+          Expanded(
+            child: loading
+                ? const _Skeleton()
+                : error != null
+                ? ShipmentLoadFailed(error: error!, onRetry: load)
+                : hasTags
+                ? _grid()
+                : const SingleChildScrollView(
+                    padding: EdgeInsets.all(F1Space.gutter),
+                    child: F1Empty(
+                      icon: F1Icons.units,
+                      title: 'No tags',
+                      body: 'This shipment has no package tags',
                     ),
                   ),
+          ),
+          if (hasTags)
+            F1ActionBar(
+              action: F1Button(
+                _tags.length == 1
+                    ? 'Print or share 1 tag'
+                    : 'Print or share ${_tags.length} tags',
+                loading: _printing,
+                onPressed: _print,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _grid() {
+    final tags = _found();
+    return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          sliver: SliverList.list(
+            children: [
+              const F1Notice(
+                icon: F1Icons.units,
+                title: 'Put one tag on each package',
+                body: 'They are scanned at pickup and again at delivery.',
+              ),
+              if (tags.isEmpty) ...[
+                const SizedBox(height: 12),
+                F1Empty(
+                  icon: F1Icons.search,
+                  title: 'No package matches',
+                  body: 'Try a number from 1 to ${_tags.length}',
                 ),
               ],
-            );
-    }),
+            ],
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 220,
+              // The QR stays the same size when letters are large.
+              mainAxisExtent: 168 + MediaQuery.textScalerOf(context).scale(40),
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+            ),
+            itemCount: tags.length,
+            itemBuilder: (_, i) => _tag(tags[i]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tag(PackageTag tag) => Material(
+    color: F1Colors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: F1Radius.card,
+      side: BorderSide(color: F1Colors.line),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => _show(tag),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Expanded(
+              child: QrImageView(
+                data: tag.qrData,
+                padding: EdgeInsets.zero,
+                semanticsLabel: 'QR code',
+              ),
+            ),
+            const SizedBox(height: 8),
+            FittedBox(child: Text(tag.packageId, style: F1Text.rowName)),
+            Text('${tag.number} of ${tag.total}', style: F1Text.sub),
+          ],
+        ),
+      ),
+    ),
   );
 
   /// "7" finds package 7 first; other text is part of the printed code.
@@ -209,4 +222,29 @@ class _MTagsScreenState extends State<MTagsScreen> with AsyncLoad<MTagsScreen> {
               .where((t) => matchesSearch(text, [t.packageId, t.printedCode]))
               .toList();
   }
+}
+
+/// The shape of the page while it loads.
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    physics: const NeverScrollableScrollPhysics(),
+    padding: const EdgeInsets.all(F1Space.gutter),
+    child: Column(
+      spacing: 12,
+      children: [
+        const F1Skeleton(height: 66, radius: F1Radius.md),
+        for (var i = 0; i < 3; i++)
+          const Row(
+            spacing: 12,
+            children: [
+              Expanded(child: F1Skeleton(height: 208, radius: F1Radius.card)),
+              Expanded(child: F1Skeleton(height: 208, radius: F1Radius.card)),
+            ],
+          ),
+      ],
+    ),
+  );
 }
