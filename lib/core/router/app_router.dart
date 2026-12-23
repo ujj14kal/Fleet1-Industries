@@ -14,6 +14,9 @@ import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
+import '../../features/auth/intro_screen.dart';
+import '../../features/auth/phone_login_screen.dart';
+import '../../features/auth/signup/sign_up_screen.dart';
 import '../models/shipment_model.dart';
 import '../services/auth_service.dart';
 import '../../features/demo/demo_ios_screen.dart';
@@ -29,6 +32,12 @@ final appRouter = GoRouter(
 
     // ── Login ─────────────────────────────────────────────
     GoRoute(path: '/login', builder: (_, __) => const MLoginScreen()),
+    GoRoute(path: '/intro', builder: (_, _) => const IntroScreen()),
+    GoRoute(
+      path: '/sign-in/phone',
+      builder: (_, _) => const PhoneLoginScreen(),
+    ),
+    GoRoute(path: '/signup', builder: (_, _) => const SignUpScreen()),
 
     // ── Shipment confirmation (outside shell) ─────────────
     GoRoute(

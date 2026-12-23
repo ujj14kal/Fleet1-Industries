@@ -207,7 +207,7 @@ void main() {
       'team': (() => '/m/team', 'Add Person'),
       'billing': (() => '/m/billing', 'To pay'),
       'notifications': (() => '/m/notifications', 'Mark all read'),
-      'reset': (() => '/forgot-password', 'Send Code'),
+      'reset': (() => '/forgot-password', 'Send code'),
       'login': (() => '/login', 'First login or forgot password?'),
       'detail': (
         () => '/m/shipment/${store.shipments.last.id}',
@@ -312,7 +312,8 @@ void main() {
     await open(tester, '/splash');
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
-    expect(find.text('Sign In'), findsOneWidget);
+    await tap(tester, find.text('Get Started'));
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.textContaining('Manufacturer'), findsNothing);
     expect(find.textContaining('Transporter'), findsNothing);
     expect(tester.takeException(), isNull);
