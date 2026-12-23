@@ -369,7 +369,8 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
               ),
             ]
           : [
-              // Too many to count step by step: the server's three totals.
+              // STATIC: five steps for a very busy company need a count per step
+              // in the server's dashboard summary. Until then, its three totals.
               for (final (title, count, stage) in [
                 ('Booked', data.waiting, F1Status.booked),
                 ('On the way', data.summary.inTransit, F1Status.moving),

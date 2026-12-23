@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/industry_models.dart';
@@ -221,7 +222,16 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
     final color = n.read ? F1Colors.ink3 : F1Colors.navy;
     // The kit has no drawing of a bill.
     return n.type == 'billing'
-        ? Icon(Icons.receipt_long_outlined, size: 24, color: color)
+        ? SvgPicture.string(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+            'fill="none" stroke="#000" stroke-width="1.75" '
+            'stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9.25 8.5h5.5M9.25 12.5h5.5"/>'
+            '</svg>',
+            width: 24,
+            height: 24,
+            colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+          )
         : F1Icon(_icons[n.type] ?? F1Icons.bell, color: color);
   }
 
