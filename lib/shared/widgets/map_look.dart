@@ -6,32 +6,27 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' hide LatLng;
 import 'package:latlong2/latlong.dart' hide Path;
 
-import '../../core/constants/app_colors.dart';
 import '../../design/tokens.dart';
 
 /// How Google Maps looks in FLEET1: a quiet map in the app's navy greys, so the
 /// road and the truck stand out.
 final String kMapStyle = jsonEncode([
-  _rule(null, 'geometry', color: AppColors.background),
-  _rule(null, 'labels.text.fill', color: AppColors.textSecondary),
-  _rule(null, 'labels.text.stroke', color: AppColors.white),
-  _rule('administrative', 'geometry', color: AppColors.borderMedium),
+  _rule(null, 'geometry', color: F1Colors.background),
+  _rule(null, 'labels.text.fill', color: F1Colors.ink2),
+  _rule(null, 'labels.text.stroke', color: F1Colors.surface),
+  _rule('administrative', 'geometry', color: F1Colors.line),
   _rule('administrative.land_parcel', null, visible: false),
   _rule('administrative.neighborhood', null, visible: false),
-  _rule(
-    'administrative.locality',
-    'labels.text.fill',
-    color: AppColors.primaryNavy,
-  ),
-  _rule('landscape.natural', 'geometry', color: AppColors.navyLight),
+  _rule('administrative.locality', 'labels.text.fill', color: F1Colors.navy),
+  _rule('landscape.natural', 'geometry', color: F1Colors.navyTint),
   _rule('poi', null, visible: false),
   _rule('transit', null, visible: false),
-  _rule('road', 'geometry', color: AppColors.white),
-  _rule('road', 'geometry.stroke', color: AppColors.border),
-  _rule('road.highway', 'geometry', color: AppColors.borderMedium),
+  _rule('road', 'geometry', color: F1Colors.surface),
+  _rule('road', 'geometry.stroke', color: F1Colors.line),
+  _rule('road.highway', 'geometry', color: const Color(0xFFCBD5E1)),
   _rule('road', 'labels.icon', visible: false),
   _rule('water', 'geometry', color: const Color(0xFFC5D0E6)),
-  _rule('water', 'labels.text.fill', color: AppColors.navyMid),
+  _rule('water', 'labels.text.fill', color: F1Colors.navyMid),
 ]);
 
 Map<String, Object> _rule(
@@ -89,6 +84,27 @@ abstract final class MapPins {
           (c) => paintStop(c, at, name, pickup: pickup),
         );
       }();
+
+  /// The hub on the way, with its name beside it.
+  static Future<MapPin> hub() => _drawn['hub'] ??= () {
+    final name = _words('Hub', F1Colors.ink, 11, family: F1Text.text);
+    const at = Offset(12, 14);
+    return _pin(Size(name.width + 48, 30), at, (c) {
+      final tag = RRect.fromLTRBR(
+        26,
+        4,
+        name.width + 42,
+        24,
+        const Radius.circular(10),
+      );
+      _shadow(c, tag);
+      c
+        ..drawRRect(tag, Paint()..color = F1Colors.surface)
+        ..drawCircle(at, 9, Paint()..color = const Color(0xFF8FA0C4))
+        ..drawCircle(at, 6, Paint()..color = F1Colors.surface);
+      name.paint(c, Offset(34, 14 - name.height / 2));
+    });
+  }();
 
   /// Drawn at three times its size, so it is sharp on every phone.
   static Future<MapPin> _pin(

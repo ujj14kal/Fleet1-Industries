@@ -23,6 +23,9 @@ class TruckMap extends StatefulWidget {
   /// until its GPS has reported.
   final Map<String, TruckPosition> trucks;
 
+  /// Shown after the delivery city: `Mumbai · 6:30 pm`.
+  final String? arrival;
+
   /// A truck was tapped. Gives the shipment's id.
   final ValueChanged<String>? onPick;
 
@@ -34,6 +37,7 @@ class TruckMap extends StatefulWidget {
     this.shipment,
     required this.trucks,
     this.onPick,
+    this.arrival,
     this.covered = EdgeInsets.zero,
   });
 
@@ -111,6 +115,7 @@ class _TruckMapState extends State<TruckMap> {
       if (!mounted) return;
       setState(() {
         _route = route;
+        _hub = _findHub();
         _lines = _draw();
       });
       if (_view != _View.free) _aim();
@@ -124,6 +129,9 @@ class _TruckMapState extends State<TruckMap> {
       _route?.points.first ?? kCities[widget.shipment?.pickupCity]?.position;
   LatLng? get _to =>
       _route?.points.last ?? kCities[widget.shipment?.receiverCity]?.position;
+
+  late LatLng? _hub = _findHub();
+  LatLng? _findHub() => _route == null ? null : pointAlong(_route!.points, .3);
 
   static g.LatLng _point(LatLng p) => g.LatLng(p.latitude, p.longitude);
 
@@ -206,10 +214,17 @@ class _TruckMapState extends State<TruckMap> {
           ?_pin(
             'Delivery',
             to,
-            MapPins.stop(s.receiverCity, pickup: false),
+            MapPins.stop(
+              [s.receiverCity, ?widget.arrival].join(' · '),
+              pickup: false,
+            ),
             1,
             title: 'Delivery',
           ),
+        // STATIC: needs the hub's name and position with the shipment. Sample
+        // data shows one on the road; real users never see a made-up place.
+        if (AppConfig.useSampleData && _hub != null)
+          ?_pin('Hub', _hub!, MapPins.hub(), 1, title: 'Hub'),
       },
       for (final MapEntry(key: id, value: truck) in widget.trucks.entries)
         if ((s == null || s.id == id) && shown.add(truck.truckNumber))

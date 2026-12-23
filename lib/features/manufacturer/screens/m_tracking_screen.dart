@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
@@ -15,7 +16,6 @@ import '../../../design/design.dart';
 import '../../../shared/paging/paged_list.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart' show formatKg;
-import '../../../shared/widgets/list_tools.dart';
 import '../../../shared/widgets/truck_map.dart';
 
 /// The live map: every truck on the road, or the one shipment named by `?id=`
@@ -349,6 +349,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
                     if (t.isTrackable) t.id: ?_trucks[t.id],
                 },
                 onPick: _pick,
+                arrival: s != null && s.isTrackable ? arrivalTime() : null,
                 covered: EdgeInsets.only(
                   top: chipsTop + 48,
                   bottom: height * math.min(_panelSize, _resting) + 6,
@@ -637,8 +638,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
     F1Status.cancelled => 'Cancelled',
   };
 
-  /// How far the truck still has to go. There is no arrival time in the data,
-  /// so none is shown.
+  /// When the truck arrives, or why that cannot be said.
   String _progress(ShipmentModel s, {bool short = false}) {
     if (s.isDelivered) return 'This shipment was delivered';
     if (!s.isActive) return 'This shipment was cancelled';
@@ -652,15 +652,10 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
     if (t == null) return 'Finding the truck…';
     if (t.isStale) return 'Last seen ${_dayTime(t.recordedAt)}';
     final left = t.remainingKm;
-    return left == null
-        ? 'On the map now'
-        : short
-        ? 'About $left km left'
-        : 'About $left km left to ${s.receiverCity}';
+    return arrivalText(short: short, km: left);
   }
 
   List<Widget> _details(ShipmentModel s) {
-    final phone = _dialable(s.receiverPhone);
     return [
       for (final part in [
         if (s.truckNumber != null || s.driverName != null)
@@ -683,7 +678,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
                     ],
                   ),
                 ),
-                if (phone != null) _CallButton(s.receiverName, phone),
+                _CallButton(s.receiverName, _dialable(s.receiverPhone)),
               ],
             ),
           ],
@@ -695,21 +690,24 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
   }
 
   Widget _driver(ShipmentModel s) {
-    final name = s.driverName, phone = _dialable(s.driverPhone);
+    final name = s.driverName;
     return _Card(
       children: [
-        if (name != null) F1Avatar(name, size: 44, navy: true),
+        F1Avatar(name ?? '–', size: 44, navy: true),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 3,
             children: [
-              if (name != null) Text(name, style: F1Text.rowName),
-              if (s.truckNumber != null) F1Plate(s.truckNumber!),
+              Text(name ?? 'Driver not available yet', style: F1Text.rowName),
+              if (s.truckNumber != null)
+                F1Plate(s.truckNumber!)
+              else
+                Text('Number plate not available yet', style: F1Text.sub),
             ],
           ),
         ),
-        if (phone != null) _CallButton(name ?? 'the driver', phone),
+        _CallButton(name ?? 'the driver', _dialable(s.driverPhone)),
       ],
     );
   }
@@ -739,6 +737,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
       zones: [
         F1Specs([
           ('GPS updated', _dayTime(t.recordedAt)),
+          if (t.remainingKm != null) ('Distance left', '${t.remainingKm} km'),
           ('Speed', '${t.speedKmh.round()} km/h'),
         ]),
       ],
@@ -824,6 +823,24 @@ String _day(DateTime d) => DateFormat('d MMM').format(d.toLocal());
 
 /// `22 Dec, 9:05 am`.
 String _dayTime(DateTime d) => '${_day(d)}, ${_time(d)}';
+
+// STATIC: needs an arrival time for each shipment from the server, worked out
+// from the GPS position and the road. Until then sample data shows the
+// design's example and real users see that there is none.
+String arrivalTime({bool sample = AppConfig.useSampleData}) =>
+    sample ? '6:30 pm' : '—';
+
+/// The line under a truck. [km] is what is known of the way that is left.
+@visibleForTesting
+String arrivalText({
+  required bool short,
+  int? km,
+  bool sample = AppConfig.useSampleData,
+}) => sample
+    ? 'Arrives today, ${arrivalTime(sample: sample)}'
+    : short
+    ? ['Arrives —', if (km != null) '$km km left'].join(' · ')
+    : 'Arrival time not available yet';
 
 /// The number to dial, or null when there is none.
 String? _dialable(String? phone) {
@@ -932,12 +949,16 @@ class _WaitingForTruck extends StatelessWidget {
   );
 }
 
-/// Opens the phone's dialler, or says the number when there is none.
+/// Opens the phone's dialler, or says the number when there is no phone app.
 class _CallButton extends StatelessWidget {
   const _CallButton(this.who, this.phone);
-  final String who, phone;
+  final String who;
+  final String? phone;
 
   Future<void> _call(BuildContext context) async {
+    // STATIC: needs the phone number saved with the shipment. It is missing
+    // when the server has none, and then nothing is dialled.
+    if (phone == null) return showF1Toast(context, 'Coming soon');
     var opened = false;
     try {
       opened = await launchUrl(
@@ -1069,6 +1090,8 @@ class _FindShipment extends StatefulWidget {
 
 class _FindShipmentState extends State<_FindShipment> {
   final _text = TextEditingController();
+  Timer? _typing;
+  String _last = '';
   late final _list = PagedController<ShipmentModel>(
     (after) => industryRepository.listShipments(
       group: ShipmentGroup.active,
@@ -1084,8 +1107,20 @@ class _FindShipmentState extends State<_FindShipment> {
     _list.refresh();
   }
 
+  /// Searches once the user pauses, not on every letter.
+  void _search() {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 350), () {
+      final text = _text.text.trim();
+      if (text == _last) return;
+      _last = text;
+      _list.refresh(clear: true);
+    });
+  }
+
   @override
   void dispose() {
+    _typing?.cancel();
     _list.dispose();
     _text.dispose();
     super.dispose();
@@ -1102,10 +1137,10 @@ class _FindShipmentState extends State<_FindShipment> {
         children: [
           const _Handle(),
           Text('Find a shipment', style: F1Text.heading),
-          SearchBox(
-            hint: 'Search by ID, goods, city',
+          F1Search(
+            placeholder: 'Search by ID, goods, city',
             controller: _text,
-            onSearch: (_) => _list.refresh(clear: true),
+            onChanged: (_) => _search(),
           ),
         ],
       ),

@@ -149,7 +149,8 @@ void main() {
 
     repo.gps[s.id]!.add(_at(s, left: 120));
     await settle(t);
-    expect(find.text('About 120 km left to Bengaluru'), findsOneWidget);
+    expect(find.text(arrivalText(short: false)), findsOneWidget);
+    expect(find.text('120 km'), findsOneWidget);
     expect(find.text('48 km/h'), findsOneWidget);
 
     repo.gps[s.id]!.add(_at(s, left: 90, age: const Duration(hours: 1)));
@@ -265,6 +266,37 @@ void main() {
     await settle(t);
     expect(dialled, ['tel:9000000003', 'tel:9000000002']);
     await close(t);
+  });
+
+  testWidgets('without a name or number nothing is made up or dialled', (
+    t,
+  ) async {
+    final s = _store.addShipment({
+      'goods_description': 'Goods',
+      'pickup_city': 'Pune',
+      'receiver_city': 'Agra',
+      'truck_number': 'MH 12 XX 0009',
+      'status': 'assigned',
+    });
+    await open(t, s.id);
+    expect(find.text('Driver not available yet'), findsOneWidget);
+    await t.tap(find.widgetWithText(F1Button, 'Call').first);
+    await settle(t);
+    expect(find.text('Coming soon'), findsOneWidget);
+    await close(t);
+  });
+
+  test('an arrival time is an example in sample data and never real', () {
+    expect(arrivalText(short: true, sample: true), 'Arrives today, 6:30 pm');
+    expect(
+      arrivalText(short: true, km: 90, sample: false),
+      'Arrives — · 90 km left',
+    );
+    expect(
+      arrivalText(short: false, km: 90, sample: false),
+      'Arrival time not available yet',
+    );
+    expect(arrivalTime(sample: false), '—');
   });
 
   test('the history promises a next step only where it is certain', () {
