@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import '../../design/tokens.dart';
-import '../constants/app_colors.dart';
 
 class AppTheme {
   AppTheme._();
@@ -11,49 +10,49 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      scaffoldBackgroundColor: AppColors.background,
+      scaffoldBackgroundColor: F1Colors.background,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primaryNavy,
-        primary: AppColors.primaryNavy,
-        secondary: AppColors.primaryAmber,
-        error: AppColors.secondaryRed,
-        surface: AppColors.cardBg,
+        seedColor: F1Colors.navy,
+        primary: F1Colors.navy,
+        secondary: F1Colors.amber,
+        error: F1Colors.red,
+        surface: F1Colors.surface,
         brightness: Brightness.light,
       ),
       fontFamily: F1Text.text,
-      iconTheme: const IconThemeData(color: AppColors.primaryNavy),
+      iconTheme: const IconThemeData(color: F1Colors.navy),
       // Ensure Cupertino widgets follow the same brand styling on iOS
       cupertinoOverrideTheme: CupertinoThemeData(
-        primaryColor: AppColors.primaryNavy,
-        scaffoldBackgroundColor: AppColors.background,
-        barBackgroundColor: AppColors.primaryNavy,
+        primaryColor: F1Colors.navy,
+        scaffoldBackgroundColor: F1Colors.background,
+        barBackgroundColor: F1Colors.navy,
         textTheme: CupertinoTextThemeData(
           textStyle: F1Text.body,
-          navTitleTextStyle: F1Text.title.copyWith(color: AppColors.white),
+          navTitleTextStyle: F1Text.title.copyWith(color: F1Colors.surface),
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.primaryNavy,
-        foregroundColor: AppColors.white,
+        backgroundColor: F1Colors.navy,
+        foregroundColor: F1Colors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: F1Text.title.copyWith(color: AppColors.white),
-        iconTheme: const IconThemeData(color: AppColors.white),
+        titleTextStyle: F1Text.title.copyWith(color: F1Colors.surface),
+        iconTheme: const IconThemeData(color: F1Colors.surface),
         systemOverlayStyle: SystemUiOverlayStyle.light,
       ),
       cardTheme: CardThemeData(
-        color: AppColors.white,
+        color: F1Colors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: F1Radius.card,
-          side: const BorderSide(color: AppColors.border),
+          side: const BorderSide(color: F1Colors.line),
         ),
         margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.white,
+        fillColor: F1Colors.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -68,19 +67,19 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: F1Radius.md,
-          borderSide: const BorderSide(color: AppColors.primaryNavy, width: 2),
+          borderSide: const BorderSide(color: F1Colors.navy, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: F1Radius.md,
-          borderSide: const BorderSide(color: AppColors.secondaryRed, width: 2),
+          borderSide: const BorderSide(color: F1Colors.red, width: 2),
         ),
         labelStyle: F1Text.input.copyWith(color: F1Colors.ink3),
         hintStyle: F1Text.input.copyWith(color: F1Colors.ink3),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryAmber,
-          foregroundColor: AppColors.supportDark,
+          backgroundColor: F1Colors.amber,
+          foregroundColor: F1Colors.ink,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           shape: const StadiumBorder(),
@@ -89,8 +88,8 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primaryNavy,
-          side: const BorderSide(color: AppColors.primaryNavy, width: 1.5),
+          foregroundColor: F1Colors.navy,
+          side: const BorderSide(color: F1Colors.navy, width: 1.5),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           shape: const StadiumBorder(),
           textStyle: F1Text.button,
@@ -99,14 +98,14 @@ class AppTheme {
       chipTheme: ChipThemeData(
         color: WidgetStateColor.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? AppColors.primaryNavy
-              : AppColors.navyLight,
+              ? F1Colors.navy
+              : F1Colors.navyTint,
         ),
         labelStyle: F1Text.badge.copyWith(
           color: WidgetStateColor.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? AppColors.white
-                : AppColors.primaryNavy,
+                ? F1Colors.surface
+                : F1Colors.navy,
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -114,7 +113,7 @@ class AppTheme {
         side: BorderSide.none,
       ),
       dividerTheme: const DividerThemeData(
-        color: AppColors.divider,
+        color: F1Colors.line,
         thickness: 1,
         space: 0,
       ),

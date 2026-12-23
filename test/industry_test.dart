@@ -7,14 +7,12 @@ import 'package:fleet1_app/core/services/location_book_service.dart';
 import 'package:fleet1_app/core/services/pdf_service.dart';
 import 'package:fleet1_app/core/services/pricing_service.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
-import 'package:fleet1_app/core/constants/app_colors.dart';
 import 'package:fleet1_app/design/design.dart';
 import 'package:fleet1_app/shared/constants/truck_catalogue.dart';
 import 'package:fleet1_app/shared/constants/weight_limits.dart';
 import 'package:fleet1_app/shared/widgets/industry_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final store = SampleStore.instance;
@@ -58,7 +56,6 @@ Future<void> tap(WidgetTester tester, Finder f) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -372,8 +369,8 @@ void main() {
           .style
           ?.color;
     }
-    expect(colors[true], AppColors.white);
-    expect(colors[false], AppColors.primaryNavy);
+    expect(colors[true], F1Colors.surface);
+    expect(colors[false], F1Colors.navy);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
   });

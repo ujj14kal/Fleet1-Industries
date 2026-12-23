@@ -13,7 +13,6 @@ import 'package:fleet1_app/features/manufacturer/screens/m_booking_review_screen
 import 'package:fleet1_app/shared/paging/paged_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final store = SampleStore.instance;
@@ -78,7 +77,6 @@ Future<void> settle(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
   late FlakyRepository repo;
 
   setUp(() {
