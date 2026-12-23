@@ -32,7 +32,7 @@ class AppColors {
   static const Color cardBg = Color(0xFFFFFFFF);
   static const Color textPrimary = Color(0xFF0F172A); // supportDark
   static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textMuted = Color(0xFF64748B);
   static const Color border = Color(0xFFE2E8F0);
   static const Color borderMedium = Color(0xFFCBD5E1);
   static const Color divider = Color(0xFFF1F5F9);

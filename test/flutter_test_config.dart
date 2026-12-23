@@ -23,5 +23,17 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     files.forEach(loader.addFont);
     await loader.load();
   }
+  // The design kit's own letters.
+  for (final (family, file, weights) in [
+    ('PlusJakartaSans', 'PlusJakartaSans', [600, 700, 800]),
+    ('DMSans', 'DMSans', [400, 500, 600, 700]),
+    ('Poppins', 'Poppins', [400, 500, 600]),
+  ]) {
+    final loader = FontLoader(family);
+    for (final w in weights) {
+      loader.addFont(rootBundle.load('assets/fonts/$file-$w.ttf'));
+    }
+    await loader.load();
+  }
   await testMain();
 }
