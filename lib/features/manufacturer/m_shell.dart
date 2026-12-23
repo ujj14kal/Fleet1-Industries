@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/auth_service.dart';
 // Tab screens exported here for router
 export 'screens/m_home_screen.dart';
 export 'screens/m_shipments_screen.dart';
@@ -13,6 +14,8 @@ class MShell extends StatelessWidget {
   final StatefulNavigationShell shell;
   const MShell({super.key, required this.shell});
 
+  static const _book = 2;
+
   static const _tabs = [
     _TabItem(icon: Icons.dashboard_rounded,       label: 'Home'),
     _TabItem(icon: Icons.inventory_2_rounded,     label: 'Shipments'),
@@ -22,42 +25,27 @@ class MShell extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: shell,
-      bottomNavigationBar: _Fleet1BottomNav(
-        currentIndex: shell.currentIndex,
-        tabs: _tabs,
-        onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-      ),
-    );
-  }
-}
-
-class TShell extends StatelessWidget {
-  final StatefulNavigationShell shell;
-  const TShell({super.key, required this.shell});
-
-  static const _tabs = [
-    _TabItem(icon: Icons.dashboard_rounded,       label: 'Home'),
-    _TabItem(icon: Icons.inventory_rounded,       label: 'Assigned'),
-    _TabItem(icon: Icons.person_add_alt_1_rounded, label: 'Assign'),
-    _TabItem(icon: Icons.swap_horiz_rounded,      label: 'Handover'),
-    _TabItem(icon: Icons.local_shipping_rounded,  label: 'Fleet'),
-    _TabItem(icon: Icons.person_rounded,          label: 'Profile'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: shell,
-      bottomNavigationBar: _Fleet1BottomNav(
-        currentIndex: shell.currentIndex,
-        tabs: _tabs,
-        onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: AuthService.profile,
+    builder: (_, profile, _) {
+      // Someone who may only look has no Book tab. The server refuses too.
+      final shown = [
+        for (var i = 0; i < _tabs.length; i++)
+          if (i != _book || (profile?.canBook ?? true)) i,
+      ];
+      return Scaffold(
+        body: shell,
+        bottomNavigationBar: _Fleet1BottomNav(
+          currentIndex: shown.indexOf(shell.currentIndex),
+          tabs: [for (final i in shown) _tabs[i]],
+          onTap: (n) => shell.goBranch(
+            shown[n],
+            initialLocation: shown[n] == shell.currentIndex,
+          ),
+        ),
+      );
+    },
+  );
 }
 
 // ── Bottom Navigation Bar ─────────────────────────────────
@@ -77,8 +65,8 @@ class _Fleet1BottomNav extends StatelessWidget {
         boxShadow: [BoxShadow(color: AppColors.shadowMedium, blurRadius: 16, offset: const Offset(0, -4))],
       ),
       child: SafeArea(
-        child: SizedBox(
-          height: 64,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
             children: List.generate(tabs.length, (i) {
               final selected = i == currentIndex;
@@ -87,7 +75,7 @@ class _Fleet1BottomNav extends StatelessWidget {
                   onTap: () => onTap(i),
                   behavior: HitTestBehavior.opaque,
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
@@ -103,11 +91,12 @@ class _Fleet1BottomNav extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(tabs[i].label,
+                      // The five names stay on one line, however large the letters.
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(tabs[i].label,
                         style: GoogleFonts.inter(
                           fontSize: 10, fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                           color: selected ? AppColors.primaryNavy : AppColors.textMuted,
-                        )),
+                        ))),
                     ],
                   ),
                 ),

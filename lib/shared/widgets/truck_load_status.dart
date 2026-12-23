@@ -10,7 +10,8 @@ class TruckLoadStatus {
   final int loadKg;
 
   TruckLoadStatus({required this.capacityKg, required double weightKg})
-    : loadKg = weightKg.toInt();
+    // Rounded up: 750.5 kg does not fit a 750 kg truck, and pricing refuses it.
+    : loadKg = weightKg.ceil();
 
   /// False when the capacity is missing or zero, so there is nothing to compare.
   bool get hasCapacity => capacityKg > 0;
@@ -42,11 +43,7 @@ class TruckLoadBadge extends StatelessWidget {
             AppColors.textSecondary,
           )
         : status.isOver
-        ? (
-            Icons.error_rounded,
-            AppColors.secondaryRed,
-            AppColors.secondaryRed,
-          )
+        ? (Icons.error_rounded, AppColors.secondaryRed, AppColors.secondaryRed)
         // Dark text, because green text on light green is hard to read.
         : (
             Icons.check_circle_rounded,

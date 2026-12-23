@@ -1,8 +1,14 @@
+/// The FLEET1 backend. The key is the publishable one: it is meant to be inside
+/// the app, and the server's access rules decide what each login may see.
+/// Tests on this computer replace both with `--dart-define`.
 class SupabaseConfig {
   SupabaseConfig._();
-  static const String url    = 'https://wncueglfxgxzwzxkwcey.supabase.co';
-  static const String anonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
-      'eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduY3VlZ2xmeGd4end6eGt3Y2V5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5NTY0MDQsImV4cCI6MjA4ODUzMjQwNH0.'
-      'wIkzCHX4BLDsIhzSlEL10lOja11dajTeLQVrj_4Z2oI';
+  static const String url = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://vbjdufwmjpcyhkihtflk.supabase.co',
+  );
+  static const String anonKey = String.fromEnvironment(
+    'SUPABASE_KEY',
+    defaultValue: 'sb_publishable__TxD88wu8rrQcio6Tjr8AA_6ce1_XTY',
+  );
 }

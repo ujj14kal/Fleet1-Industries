@@ -23,10 +23,12 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 54,
       child: ElevatedButton(
         onPressed: loading ? null : onTap,
+        // Taller when the words need a second line.
         style: ElevatedButton.styleFrom(
+          minimumSize: const Size.fromHeight(54),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           backgroundColor: outline
               ? Colors.transparent
               : AppColors.primaryAmber,
@@ -53,14 +55,17 @@ class PrimaryButton extends StatelessWidget {
                     Icon(icon, size: 18),
                     const SizedBox(width: 8),
                   ],
-                  Text(
-                    label,
-                    style: GoogleFonts.inter(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: outline
-                          ? AppColors.primaryNavy
-                          : AppColors.supportDark,
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: outline
+                            ? AppColors.primaryNavy
+                            : AppColors.supportDark,
+                      ),
                     ),
                   ),
                 ],
@@ -87,26 +92,21 @@ class SecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? AppColors.primaryNavy;
-    return SizedBox(
-      height: 44,
-      child: OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: c.withValues(alpha: 0.35)),
-          foregroundColor: c,
-          backgroundColor: c.withValues(alpha: 0.05),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16),
-              const SizedBox(width: 6),
-            ],
-            Text(
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(64, 44),
+        side: BorderSide(color: c.withValues(alpha: 0.35)),
+        foregroundColor: c,
+        backgroundColor: c.withValues(alpha: 0.05),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 6)],
+          Flexible(
+            child: Text(
               label,
               style: GoogleFonts.inter(
                 fontSize: 13,
@@ -114,8 +114,8 @@ class SecondaryButton extends StatelessWidget {
                 color: c,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

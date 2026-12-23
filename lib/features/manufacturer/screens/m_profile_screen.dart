@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/models/profile_model.dart';
+import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/support_email.dart';
+import '../../../shared/widgets/industry_widgets.dart';
 import '../../../shared/widgets/truck_loader.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MProfileTab extends StatefulWidget {
   const MProfileTab({super.key});
@@ -26,6 +30,7 @@ class _MProfileTabState extends State<MProfileTab> {
   final _streetCtrl = TextEditingController();
   bool _loading = true, _saving = false;
   String? _success;
+  Object? _failed;
 
   @override
   void initState() {
@@ -46,7 +51,12 @@ class _MProfileTabState extends State<MProfileTab> {
   }
 
   Future<void> _load() async {
-    _profile = await AuthService.getCurrentProfile();
+    try {
+      _profile = await AuthService.getCurrentProfile();
+    } catch (e) {
+      if (mounted) setState(() => _failed = e);
+      return;
+    }
     if (_profile != null && mounted) {
       _nameCtrl.text = _profile!.fullName ?? '';
       _companyCtrl.text = _profile!.companyName ?? '';
@@ -64,18 +74,33 @@ class _MProfileTabState extends State<MProfileTab> {
       _saving = true;
       _success = null;
     });
-    await Supabase.instance.client
-        .from('profiles')
-        .update({
-          'full_name': _nameCtrl.text.trim(),
-          'company_name': _companyCtrl.text.trim(),
-          'phone': _phoneCtrl.text.trim(),
-          'city': _cityCtrl.text.trim(),
-          'state': _stateCtrl.text.trim(),
-          'pincode': _pincodeCtrl.text.trim(),
-          'street': _streetCtrl.text.trim(),
-        })
-        .eq('id', _profile!.id);
+    final old = _profile!;
+    final updated = ProfileModel(
+      teamRole: old.teamRole,
+      id: old.id,
+      role: old.role,
+      isActive: old.isActive,
+      createdAt: old.createdAt,
+      fullName: _nameCtrl.text.trim(),
+      companyName: AppConfig.useSampleData
+          ? _companyCtrl.text.trim()
+          : old.companyName,
+      phone: _phoneCtrl.text.trim(),
+      city: _cityCtrl.text.trim(),
+      state: _stateCtrl.text.trim(),
+      pincode: _pincodeCtrl.text.trim(),
+      street: _streetCtrl.text.trim(),
+    );
+    try {
+      await AuthService.updateProfile(updated);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saving = false);
+        showMessage(context, 'Not saved. ${errorMessage(e)}');
+      }
+      return;
+    }
+    _profile = updated;
     if (mounted)
       setState(() {
         _saving = false;
@@ -102,7 +127,7 @@ class _MProfileTabState extends State<MProfileTab> {
           TextButton(
             onPressed: () async {
               await AuthService.signOut();
-              if (mounted) context.go('/role');
+              if (mounted) context.go('/login');
             },
             child: Text(
               'Logout',
@@ -115,7 +140,15 @@ class _MProfileTabState extends State<MProfileTab> {
           ),
         ],
       ),
-      body: _loading
+      body: _failed != null
+          ? LoadError(
+              error: _failed!,
+              onRetry: () {
+                setState(() => _failed = null);
+                _load();
+              },
+            )
+          : _loading
           ? const Center(child: TruckLoader(message: 'Loading profile...'))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
@@ -164,7 +197,7 @@ class _MProfileTabState extends State<MProfileTab> {
                             borderRadius: BorderRadius.circular(100),
                           ),
                           child: Text(
-                            'MANUFACTURER',
+                            (_profile?.teamRole.label ?? '').toUpperCase(),
                             style: GoogleFonts.inter(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
@@ -178,6 +211,41 @@ class _MProfileTabState extends State<MProfileTab> {
                   ),
                   const SizedBox(height: 28),
 
+                  _sLabel('Manage'),
+                  ActionTile(
+                    icon: Icons.location_on_outlined,
+                    title: 'Pickup and delivery locations',
+                    onTap: () => context.push('/m/locations'),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_profile?.isOwner ?? false) ...[
+                    ActionTile(
+                      icon: Icons.group_outlined,
+                      title: 'Team',
+                      onTap: () => context.push('/m/team'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  ActionTile(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'Billing and payments',
+                    onTap: () => context.push('/m/billing'),
+                  ),
+                  const SizedBox(height: 10),
+                  ActionTile(
+                    icon: Icons.notifications_outlined,
+                    title: 'Notifications',
+                    onTap: () => context.push('/m/notifications'),
+                  ),
+                  const SizedBox(height: 10),
+                  ActionTile(
+                    icon: Icons.support_agent_rounded,
+                    title: 'Help and support',
+                    subtitle: kSupportEmail,
+                    onTap: () => writeEmail(context, kSupportEmail),
+                  ),
+                  const SizedBox(height: 28),
+
                   _sLabel('Basic Information'),
                   Fleet1TextField(
                     label: 'Full Name *',
@@ -187,7 +255,10 @@ class _MProfileTabState extends State<MProfileTab> {
                   ),
                   const SizedBox(height: 14),
                   Fleet1TextField(
-                    label: 'Company Name *',
+                    label: AppConfig.useSampleData
+                        ? 'Company Name *'
+                        : 'Company Name (FLEET1 can change it)',
+                    readOnly: !AppConfig.useSampleData,
                     hint: 'Company name',
                     controller: _companyCtrl,
                     prefixIcon: Icons.business_outlined,
@@ -282,7 +353,7 @@ class _MProfileTabState extends State<MProfileTab> {
                     label: 'Sign Out',
                     onTap: () async {
                       await AuthService.signOut();
-                      if (mounted) context.go('/role');
+                      if (mounted) context.go('/login');
                     },
                     outline: true,
                     icon: Icons.logout_rounded,

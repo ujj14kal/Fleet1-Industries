@@ -8,7 +8,7 @@ class Fleet1TextField extends StatelessWidget {
   final String hint;
   final TextEditingController controller;
   final TextInputType? keyboardType;
-  final bool obscureText;
+  final bool obscureText, readOnly;
   final IconData? prefixIcon;
   final IconData? suffixIcon;
   final VoidCallback? onSuffixTap;
@@ -23,6 +23,7 @@ class Fleet1TextField extends StatelessWidget {
     required this.controller,
     this.keyboardType,
     this.obscureText = false,
+    this.readOnly = false,
     this.prefixIcon,
     this.suffixIcon,
     this.onSuffixTap,
@@ -49,6 +50,7 @@ class Fleet1TextField extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           obscureText: obscureText,
+          readOnly: readOnly,
           maxLength: maxLength,
           validator: validator,
           onChanged: onChanged,

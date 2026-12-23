@@ -1,0 +1,26 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'industry_widgets.dart';
+
+/// Help with the app.
+const kSupportEmail = 'support@fleet1.in';
+
+/// New customers who want to join FLEET1.
+const kJoinEmail = 'info@fleet1.in';
+
+/// Opens the phone's email app, or says the address when there is none.
+Future<void> writeEmail(BuildContext context, String address) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(
+      Uri(scheme: 'mailto', path: address),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (_) {
+    // Falls through to the message below.
+  }
+  if (!opened && context.mounted) {
+    showMessage(context, 'No email app was found. Write to $address.');
+  }
+}

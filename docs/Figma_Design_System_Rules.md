@@ -39,7 +39,7 @@ Use this JSON to create Figma styles (Colors, Text Styles, Spacing Tokens) and e
 
 - Theme + tokens: `lib/core/theme/app_theme.dart`.
 - Shared widgets: `lib/shared/widgets/` contains small components (e.g., `fleet1_app_bar.dart`).
-- Feature shells (tabbed apps): `lib/features/manufacturer/m_shell.dart`, `lib/features/transporter/t_shell.dart`.
+- Feature shells (tabbed apps): `lib/features/manufacturer/m_shell.dart`.
 
 Integration strategy:
 

@@ -8,12 +8,15 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/models/profile_model.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/services/auth_service.dart';
-import '../../../core/services/shipment_service.dart';
+import '../../../core/repositories/industry_repository.dart';
+import '../../../shared/widgets/async_load.dart';
+import '../../../shared/widgets/industry_widgets.dart';
+import '../../../shared/widgets/list_tools.dart';
 import '../../../core/services/session_service.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
 import '../../../shared/widgets/stat_card.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/truck_loader.dart';
+import '../../../shared/widgets/fresh_when_seen.dart';
 
 class MHomeTab extends StatefulWidget {
   const MHomeTab({super.key});
@@ -21,10 +24,15 @@ class MHomeTab extends StatefulWidget {
   State<MHomeTab> createState() => _MHomeTabState();
 }
 
-class _MHomeTabState extends State<MHomeTab> {
+class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
+  @override
+  void refresh() => _load();
+
   ProfileModel? _profile;
   List<ShipmentModel> _shipments = [];
   bool _loading = true;
+  Object? _error;
+  DashboardSummary _summary = const DashboardSummary();
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
 
@@ -49,18 +57,42 @@ class _MHomeTabState extends State<MHomeTab> {
 
   Future<void> _load() async {
     await SessionService.touch();
-    _profile = await AuthService.getCurrentProfile();
-    if (_profile == null && mounted) {
-      context.go('/role');
-      return;
-    }
-    final data = await ShipmentService.getManufacturerShipments(_profile!.id);
-    if (mounted)
+    try {
+      _profile = await AuthService.getCurrentProfile();
+      if (_profile == null) {
+        if (mounted) context.go('/login');
+        return;
+      }
+      final (summary, recent) = await together(
+        industryRepository.dashboardSummary(),
+        industryRepository.listShipments(limit: 3),
+      );
+      if (!mounted) return;
       setState(() {
-        _shipments = data;
+        _summary = summary;
+        _shipments = recent.items;
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      // Keep the last figures on screen if only a refresh failed.
+      setState(() {
+        if (_loading) _error = e;
         _loading = false;
       });
+    }
   }
+
+  void _retry() {
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    _load();
+  }
+
+  String _count(int n) => _loading ? '—' : '$n';
 
   String _greeting() {
     final h = _now.hour;
@@ -72,284 +104,281 @@ class _MHomeTabState extends State<MHomeTab> {
   @override
   Widget build(BuildContext context) {
     final name = _profile?.fullName?.split(' ').first ?? '';
-    final active = _shipments.where((s) => s.isActive).length;
-    final inTransit = _shipments
-        .where(
-          (s) => [
-            'arrived_at_hub',
-            'in_transit_to_receiver',
-            'in_transit_to_transporter',
-          ].contains(s.status),
-        )
-        .length;
-    final delivered = _shipments.where((s) => s.isDelivered).length;
-    final pending = _shipments.where((s) => s.status == 'pending').length;
-    final recent = _shipments.take(3).toList();
+    final recent = _shipments;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: RefreshIndicator(
-        color: AppColors.primaryAmber,
-        onRefresh: _load,
-        child: CustomScrollView(
-          slivers: [
-            // Header
-            SliverToBoxAdapter(
-              child: Container(
-                color: AppColors.primaryNavy,
-                padding: EdgeInsets.only(
-                  top: MediaQuery.of(context).padding.top + 16,
-                  left: 20,
-                  right: 20,
-                  bottom: 24,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${_greeting()}, ${name.isEmpty ? "there" : name} 👋',
-                              style: GoogleFonts.inter(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
+      body: _error != null
+          ? LoadError(error: _error!, onRetry: _retry)
+          : RefreshIndicator(
+              color: AppColors.primaryAmber,
+              onRefresh: _load,
+              child: CustomScrollView(
+                slivers: [
+                  // Header
+                  SliverToBoxAdapter(
+                    child: Container(
+                      color: AppColors.primaryNavy,
+                      padding: EdgeInsets.only(
+                        top: MediaQuery.of(context).padding.top + 16,
+                        left: 20,
+                        right: 20,
+                        bottom: 24,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${_greeting()}, ${name.isEmpty ? "there" : name} 👋',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      DateFormat(
+                                        'EEEE, d MMMM yyyy',
+                                      ).format(_now),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
+                              IconButton(
+                                tooltip: _summary.unread == 0
+                                    ? 'Notifications'
+                                    : 'Notifications, ${_summary.unread} unread',
+                                onPressed: () =>
+                                    context.push('/m/notifications'),
+                                icon: Badge(
+                                  isLabelVisible: _summary.unread > 0,
+                                  label: Text('${_summary.unread}'),
+                                  child: const Icon(
+                                    Icons.notifications_outlined,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              // Avatar
+                              GestureDetector(
+                                onTap: () => context.go('/m/profile'),
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryAmber,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      _profile?.initials ?? '--',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.supportDark,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          // Quick book buttons
+                          if (_profile?.canBook ?? false)
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _QuickBookBtn(
+                                      label: 'Create Shipment',
+                                      icon: Icons.add_box_rounded,
+                                      onTap: () => context.go(
+                                        '/m/create?type=part_load',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _QuickBookBtn(
+                                      label: 'Book Full Truck',
+                                      icon: Icons.local_shipping_rounded,
+                                      amber: false,
+                                      onTap: () => context.go(
+                                        '/m/create?type=full_load',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              DateFormat('EEEE, d MMMM yyyy').format(_now),
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                color: Colors.white.withValues(alpha: 0.6),
-                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  SliverPadding(
+                    padding: const EdgeInsets.all(20),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        // Stats grid
+                        EvenGrid(
+                          minWidth: 130,
+                          perRow: const [4, 2],
+                          children: [
+                            StatCard(
+                              value: _count(_summary.active),
+                              label: 'Active Shipments',
+                              icon: Icons.inventory_2_rounded,
+                              color: AppColors.primaryAmber,
+                              onTap: () => context.go('/m/shipments?tab=1'),
+                            ),
+                            StatCard(
+                              value: _count(_summary.inTransit),
+                              label: 'In Transit',
+                              icon: Icons.local_shipping_rounded,
+                              color: const Color(0xFF8B5CF6),
+                              onTap: () => context.go('/m/shipments?tab=1'),
+                            ),
+                            StatCard(
+                              value: _count(_summary.delivered),
+                              label: 'Delivered',
+                              icon: Icons.check_circle_rounded,
+                              color: AppColors.supportGreen,
+                              onTap: () => context.go('/m/shipments?tab=2'),
+                            ),
+                            StatCard(
+                              value: _count(_summary.pending),
+                              label: 'Pending Assignment',
+                              icon: Icons.hourglass_top_rounded,
+                              color: AppColors.secondaryRed,
+                              onTap: () => context.go('/m/shipments?tab=0'),
                             ),
                           ],
                         ),
-                        // Avatar
-                        GestureDetector(
-                          onTap: () => context.go('/m/profile'),
-                          child: Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryAmber,
-                              borderRadius: BorderRadius.circular(12),
+
+                        const SizedBox(height: 28),
+                        const SectionLabel('Expenses'),
+                        AppCard(
+                          onTap: () => context.push('/m/billing'),
+                          child: Column(
+                            children: [
+                              InfoRow(
+                                'Booked this month',
+                                _loading
+                                    ? '—'
+                                    : formatRupees(_summary.monthSpend),
+                              ),
+                              InfoRow(
+                                'Invoices to pay',
+                                _loading ? '—' : formatRupees(_summary.toPay),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 28),
+                        // Recent shipments
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: SectionLabel('Recent shipments', gap: 0),
                             ),
+                            TextButton(
+                              onPressed: () => context.go('/m/shipments'),
+                              child: const Text('See all'),
+                            ),
+                          ],
+                        ),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 32),
                             child: Center(
-                              child: Text(
-                                _profile?.initials ?? '--',
-                                style: GoogleFonts.inter(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.supportDark,
-                                ),
+                              child: TruckLoader(
+                                message: 'Fetching shipments...',
                               ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    // Quick book buttons
-                    IntrinsicHeight(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _QuickBookBtn(
-                              label: 'Create Shipment',
-                              icon: Icons.add_box_rounded,
-                              onTap: () => context.go('/m/create?type=part_load'),
+                          )
+                        else if (recent.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(32),
+                            decoration: BoxDecoration(
+                              color: AppColors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              children: [
+                                const Icon(
+                                  Icons.inventory_2_outlined,
+                                  color: AppColors.textMuted,
+                                  size: 36,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'No shipments yet',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  _profile?.canBook ?? false
+                                      ? 'Create your first shipment to get started'
+                                      : 'Bookings made by your company will appear here',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                if (_profile?.canBook ?? false) ...[
+                                  const SizedBox(height: 20),
+                                  SecondaryButton(
+                                    label: 'Create Shipment',
+                                    onTap: () => context.go('/m/create'),
+                                    icon: Icons.add_rounded,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        else
+                          ...recent.map(
+                            (s) => Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: ShipmentCard(shipment: s),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _QuickBookBtn(
-                              label: 'Book Full Truck',
-                              icon: Icons.local_shipping_rounded,
-                              amber: false,
-                              onTap: () => context.go('/m/create?type=full_load'),
-                            ),
-                          ),
-                        ],
-                      ),
+                      ]),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-
-            SliverPadding(
-              padding: const EdgeInsets.all(20),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  // Stats grid
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 1.3,
-                    children: [
-                      StatCard(
-                        value: '$active',
-                        label: 'Active Shipments',
-                        icon: Icons.inventory_2_rounded,
-                        color: AppColors.primaryAmber,
-                        onTap: () => context.go('/m/shipments?tab=1'),
-                      ),
-                      StatCard(
-                        value: '$inTransit',
-                        label: 'In Transit',
-                        icon: Icons.local_shipping_rounded,
-                        color: const Color(0xFF8B5CF6),
-                        onTap: () => context.go('/m/shipments?tab=1'),
-                      ),
-                      StatCard(
-                        value: '$delivered',
-                        label: 'Delivered',
-                        icon: Icons.check_circle_rounded,
-                        color: AppColors.supportGreen,
-                        onTap: () => context.go('/m/shipments?tab=2'),
-                      ),
-                      StatCard(
-                        value: '$pending',
-                        label: 'Pending Assignment',
-                        icon: Icons.hourglass_top_rounded,
-                        color: AppColors.secondaryRed,
-                        onTap: () => context.go('/m/shipments?tab=0'),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 28),
-                  // Recent shipments
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'RECENT SHIPMENTS',
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textMuted,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => context.go('/m/shipments'),
-                        child: Text(
-                          'See all',
-                          style: GoogleFonts.inter(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryNavy,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  if (_loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Center(
-                        child: TruckLoader(message: 'Fetching shipments...'),
-                      ),
-                    )
-                  else if (recent.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(32),
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Column(
-                        children: [
-                          const Icon(
-                            Icons.inventory_2_outlined,
-                            color: AppColors.textMuted,
-                            size: 36,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No shipments yet',
-                            style: GoogleFonts.inter(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Create your first shipment to get started',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              color: AppColors.textMuted,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 20),
-                          SecondaryButton(
-                            label: 'Create Shipment',
-                            onTap: () => context.go('/m/create'),
-                            icon: Icons.add_rounded,
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    ...recent.map(
-                      (s) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: ShipmentCard(
-                          shipment: s.toJson(),
-                          onTap: () => _showShipmentDetail(context, s),
-                        ),
-                      ),
-                    ),
-                ]),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
-
-  void _showShipmentDetail(BuildContext context, ShipmentModel s) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _ShipmentDetailSheet(shipment: s),
-    );
-  }
-}
-
-extension on ShipmentModel {
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'shipment_code': shipmentCode,
-    'pickup_city': pickupCity,
-    'receiver_city': receiverCity,
-    'goods_description': goodsDescription,
-    'quantity': quantity,
-    'weight': weight,
-    'status': status,
-    'load_type_required': loadTypeRequired,
-    'truck_type_required': truckTypeRequired,
-  };
 }
 
 // ── Quick Book Button ─────────────────────────────────────
@@ -371,9 +400,7 @@ class _QuickBookBtn extends StatelessWidget {
     final bgColor = amber
         ? AppColors.primaryAmber
         : Colors.white.withValues(alpha: 0.12);
-    final fgColor = amber
-        ? AppColors.supportDark
-        : Colors.white;
+    final fgColor = amber ? AppColors.supportDark : Colors.white;
 
     return GestureDetector(
       onTap: onTap,
@@ -385,11 +412,7 @@ class _QuickBookBtn extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              color: fgColor,
-              size: 16,
-            ),
+            Icon(icon, color: fgColor, size: 16),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -399,8 +422,6 @@ class _QuickBookBtn extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   color: fgColor,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -408,255 +429,4 @@ class _QuickBookBtn extends StatelessWidget {
       ),
     );
   }
-}
-
-// ── Shipment Detail Bottom Sheet ──────────────────────────
-class _ShipmentDetailSheet extends StatelessWidget {
-  final ShipmentModel shipment;
-  const _ShipmentDetailSheet({required this.shipment});
-
-  @override
-  Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      maxChildSize: 0.95,
-      minChildSize: 0.4,
-      builder: (_, ctrl) => Container(
-        decoration: const BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          children: [
-            // Handle
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(top: 12, bottom: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(100),
-                ),
-              ),
-            ),
-            // Header
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  Text(
-                    shipment.displayCode,
-                    style: GoogleFonts.inter(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryAmber,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  StatusBadge(status: shipment.status),
-                  if (shipment.loadTypeRequired != null) ...[
-                    const SizedBox(width: 6),
-                    LoadTypeBadge(loadType: shipment.loadTypeRequired!),
-                  ],
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: const Icon(
-                      Icons.close_rounded,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                '${shipment.pickupCity} → ${shipment.receiverCity}',
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Divider(color: AppColors.divider, height: 1),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: ctrl,
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _DetailRow(
-                      label: 'Goods',
-                      value: shipment.goodsDescription,
-                    ),
-                    _DetailRow(
-                      label: 'Quantity',
-                      value: shipment.quantity != null
-                          ? '${shipment.quantity} units'
-                          : '—',
-                    ),
-                    _DetailRow(
-                      label: 'Weight',
-                      value: shipment.weight != null
-                          ? '${shipment.weight} kg'
-                          : '—',
-                    ),
-                    _DetailRow(
-                      label: 'Load Type',
-                      value: shipment.loadTypeFullLabel,
-                    ),
-                    if (shipment.truckTypeRequired != null)
-                      _DetailRow(
-                        label: 'Truck Required',
-                        value: shipment.truckTypeLabel,
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'RECEIVER',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textMuted,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _DetailRow(label: 'Name', value: shipment.receiverName),
-                    _DetailRow(label: 'Phone', value: shipment.receiverPhone),
-                    _DetailRow(label: 'City', value: shipment.receiverCity),
-                    if (shipment.receiverAddress != null)
-                      _DetailRow(
-                        label: 'Address',
-                        value: shipment.receiverAddress!,
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'TIMELINE',
-                      style: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textMuted,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _TimelineItem(
-                      label: 'Shipment Created',
-                      date: shipment.createdAt,
-                      done: true,
-                    ),
-                    _TimelineItem(
-                      label: 'Status: ${shipment.status.replaceAll("_", " ")}',
-                      date: shipment.updatedAt ?? shipment.createdAt,
-                      done: shipment.isDelivered,
-                      active: !shipment.isDelivered,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  final String label, value;
-  const _DetailRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 90,
-          child: Text(
-            label,
-            style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _TimelineItem extends StatelessWidget {
-  final String label;
-  final DateTime date;
-  final bool done;
-  final bool active;
-  const _TimelineItem({
-    required this.label,
-    required this.date,
-    this.done = false,
-    this.active = false,
-  });
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Column(
-        children: [
-          Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: done
-                  ? AppColors.supportGreen
-                  : active
-                  ? AppColors.primaryAmber
-                  : AppColors.border,
-            ),
-            child: done
-                ? const Icon(Icons.check, color: Colors.white, size: 12)
-                : null,
-          ),
-        ],
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              DateFormat('d MMM, hh:mm a').format(date.toLocal()),
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: AppColors.textMuted,
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
-    ],
-  );
 }

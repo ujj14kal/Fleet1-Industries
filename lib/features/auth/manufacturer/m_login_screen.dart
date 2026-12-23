@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../shared/widgets/industry_widgets.dart';
 import '../../../core/services/auth_service.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/support_email.dart';
 import '../../../core/ui/platform_widgets.dart' show PlatformScaffold;
 import '../../../shared/widgets/custom_text_field.dart';
 
@@ -37,7 +39,7 @@ class _MLoginScreenState extends State<MLoginScreen> {
       if (res.profile?.role == 'manufacturer') {
         context.go('/m/home');
       } else {
-        setState(() => _error = 'This account is not a manufacturer account.');
+        setState(() => _error = 'This login does not belong to a company account.');
       }
     } else {
       setState(() => _error = res.error);
@@ -47,8 +49,7 @@ class _MLoginScreenState extends State<MLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return PlatformScaffold(
-      title: 'Manufacturer Login',
-      onBack: () => context.go('/role'),
+      title: 'FLEET1 Login',
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -59,10 +60,18 @@ class _MLoginScreenState extends State<MLoginScreen> {
               fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.textPrimary,
             )),
             const SizedBox(height: 6),
-            Text('Sign in to your manufacturer account', style: GoogleFonts.inter(
+            Text('Sign in to your company account', style: GoogleFonts.inter(
               fontSize: 14, color: AppColors.textSecondary,
             )),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            if (AppConfig.useSampleData) ...[
+              const Notice(
+                'Sample version: any email and password will sign you in. '
+                'Bookings are cleared when the app restarts.',
+                kind: NoticeKind.warning,
+              ),
+              const SizedBox(height: 24),
+            ],
 
             // Email
             Fleet1TextField(
@@ -83,6 +92,14 @@ class _MLoginScreenState extends State<MLoginScreen> {
               prefixIcon: Icons.lock_outline_rounded,
               suffixIcon: _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
               onSuffixTap: () => setState(() => _obscure = !_obscure),
+            ),
+
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => context.push('/forgot-password'),
+                child: const Text('First login or forgot password?'),
+              ),
             ),
 
             if (_error != null) ...[
@@ -115,19 +132,19 @@ class _MLoginScreenState extends State<MLoginScreen> {
             ),
 
             const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text("New to Fleet1? ", style: GoogleFonts.inter(
-                  fontSize: 14, color: AppColors.textSecondary,
-                )),
-                GestureDetector(
-                  onTap: () => context.go('/manufacturer/signup'),
-                  child: Text('Create Account', style: GoogleFonts.inter(
-                    fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primaryNavy,
-                  )),
-                ),
-              ],
+            Text(
+              "New to FLEET1? Accounts are by invitation. Ask your company's "
+              'owner to add you. If your company is new, email $kJoinEmail.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 14, color: AppColors.textSecondary,
+              ),
+            ),
+            Center(
+              child: TextButton(
+                onPressed: () => writeEmail(context, kSupportEmail),
+                child: const Text('Need help? $kSupportEmail'),
+              ),
             ),
           ],
         ),
