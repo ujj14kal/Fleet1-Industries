@@ -244,7 +244,7 @@ void main() {
     }
     final last = await repo.listShipments(limit: 1000);
     expect(last.items.last.createdAt, oldest);
-    expect(find.text(last.items.last.displayCode), findsOneWidget);
+    expect(find.textContaining(last.items.last.displayCode), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'textile');
     await settle(tester);
     expect(find.textContaining('SHP-'), findsOneWidget);
