@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/industry_models.dart';
+import '../../../core/models/place.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
@@ -12,10 +13,13 @@ import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/constants/weight_limits.dart';
 import '../../../shared/widgets/industry_widgets.dart';
 import '../../../shared/widgets/location_form_sheet.dart';
+import '../../../shared/widgets/pick_one.dart';
 import '../../../shared/widgets/place_search.dart';
+import '../../../shared/widgets/truck_asset_image.dart';
 import '../../../shared/widgets/truck_load_status.dart';
 import '../../../shared/widgets/weight_rule_link.dart';
 import 'create_shipment/create_pieces.dart';
+import 'create_shipment/static_parts.dart';
 import 'm_booking_review_screen.dart';
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
@@ -125,6 +129,7 @@ class _MCreateTabState extends State<MCreateTab> {
   final _weight = TextEditingController();
   final _notes = TextEditingController();
   final _dateText = TextEditingController();
+  final _shipmentName = TextEditingController();
   final _pickup = _Stop('pickup');
   final _delivery = _Stop('delivery');
   final _scroll = ScrollController();
@@ -147,6 +152,10 @@ class _MCreateTabState extends State<MCreateTab> {
   String? _refusal;
   bool _tooHeavy = false;
   bool _pricing = false;
+
+  /// Chosen on screens that have no backend yet, so not part of a booking.
+  String? _gate;
+  bool _saveShipment = false;
 
   double get _weightKg {
     final kg = double.tryParse(_weight.text.trim()) ?? 0;
@@ -180,6 +189,7 @@ class _MCreateTabState extends State<MCreateTab> {
       _weight,
       _notes,
       _dateText,
+      _shipmentName,
       ..._pickup.controllers,
       ..._delivery.controllers,
     ]) {
@@ -201,15 +211,22 @@ class _MCreateTabState extends State<MCreateTab> {
       _loadType = type!;
       if (!_full) _truckId = null;
     }
+    final unknown = <String, String>{};
     for (final (stop, asked) in [
       (_pickup, widget.initialFrom),
       (_delivery, widget.initialTo),
     ]) {
-      final wanted = asked?.trim().toLowerCase();
+      final wanted = asked?.trim() ?? '';
+      if (wanted.isEmpty) continue;
       final city = kCities.keys
-          .where((c) => c.toLowerCase() == wanted)
+          .where((c) => c.toLowerCase() == wanted.toLowerCase())
           .firstOrNull;
-      if (city == null || city == stop.city) continue;
+      if (city == null) {
+        // An old shipment can name a place that cannot be priced today.
+        unknown['${stop.type} city'] =
+            '$wanted is not on our city list. Choose the nearest city.';
+      }
+      if (city != null && city == stop.city) continue;
       // An address in another city does not belong to this trip.
       stop.address.clear();
       stop.pincode.clear();
@@ -217,7 +234,7 @@ class _MCreateTabState extends State<MCreateTab> {
     }
     // From the top, so that every step is checked against the new values.
     _step = 0;
-    _errors = {};
+    _errors = unknown;
     _refusal = null;
     // Off the address again: coming back to this tab must not undo changes,
     // and asking for the same trip twice must work twice.
@@ -252,13 +269,10 @@ class _MCreateTabState extends State<MCreateTab> {
             : 'Could not load your saved locations. Try again.',
       );
     }
-    final picked = await pickOne(
+    final picked = await pickLocation(
       context,
-      title: 'Saved ${stop.type} locations',
-      items: options,
-      name: (l) => l.label,
-      sub: (l) => '${l.address}, ${l.city} ${l.pincode}',
-      searchHint: 'Search name or city',
+      options,
+      title: stop == _pickup ? 'Saved pickup locations' : 'Saved receivers',
     );
     if (picked != null && mounted) {
       setState(() {
@@ -285,16 +299,12 @@ class _MCreateTabState extends State<MCreateTab> {
     }
   }
 
-  Future<void> _findPlace(_Stop stop) async {
-    final p = await searchPlace(context);
-    if (p == null || !mounted) return;
-    setState(() {
-      stop.address.text = p.address;
-      stop.pincode.text = p.pincode;
-      stop.city = p.city;
-      _errors = {};
-    });
-  }
+  void _usePlace(_Stop stop, PickedPlace p) => setState(() {
+    stop.address.text = p.address;
+    stop.pincode.text = p.pincode;
+    stop.city = p.city;
+    _errors = {};
+  });
 
   Future<void> _pickDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -509,8 +519,13 @@ class _MCreateTabState extends State<MCreateTab> {
     ];
     // Cleared and left at once: a filled form could be booked a second time
     // while the locations are being saved.
+    final wantedSaved = _saveShipment;
     _reset();
     context.go('/m/confirm', extra: shipment);
+    if (wantedSaved) {
+      // STATIC: save the shipment here once there is a table for them.
+      showF1Toast(root.context, 'Booked. Saving shipments is coming soon.');
+    }
     for (final location in toSave) {
       try {
         await industryRepository.saveLocation(location);
@@ -527,7 +542,14 @@ class _MCreateTabState extends State<MCreateTab> {
   }
 
   void _reset() {
-    for (final c in [_goods, _units, _weight, _notes, _dateText]) {
+    for (final c in [
+      _goods,
+      _units,
+      _weight,
+      _notes,
+      _dateText,
+      _shipmentName,
+    ]) {
       c.clear();
     }
     _pickup.clear();
@@ -535,6 +557,8 @@ class _MCreateTabState extends State<MCreateTab> {
     _truckId = null;
     _pickupDate = null;
     _packaging = 'Box';
+    _gate = null;
+    _saveShipment = false;
     _goTo(0);
   }
 
@@ -748,13 +772,8 @@ class _MCreateTabState extends State<MCreateTab> {
     );
   }
 
-  Widget _findAddress(_Stop stop) => F1Button(
-    'Find address on Google Maps',
-    kind: F1ButtonKind.soft,
-    small: true,
-    leading: const F1Icon(F1Icons.search, size: 20, color: F1Colors.navy),
-    onPressed: () => _findPlace(stop),
-  );
+  Widget _findAddress(_Stop stop) =>
+      PlaceSearchButton(onPicked: (p) => _usePlace(stop, p));
 
   Widget _address(_Stop stop, String label) =>
       _field('address', label, stop.address, placeholder: 'Plot 23, Sector 5');
@@ -793,10 +812,10 @@ class _MCreateTabState extends State<MCreateTab> {
 
   // ── Step 1: Route ────────────────────────────────────────
   List<Widget> _route() {
-    final wrong = _errors['pickup city'] ?? _errors['delivery city'];
+    final wrong = [?_errors['pickup city'], ?_errors['delivery city']];
     return [
       _ask('Where is it going?'),
-      _useSavedRow(_pickup, F1Icons.bookmark, 'Use a saved pickup location'),
+      const SavedShipmentRow(),
       const SizedBox(height: F1Space.s32),
       _mark(
         _errors.containsKey('pickup city') ? 'pickup city' : 'delivery city',
@@ -809,12 +828,20 @@ class _MCreateTabState extends State<MCreateTab> {
           toPlaceholder: 'Choose delivery city',
           onTapFrom: () => _pickCity(_pickup),
           onTapTo: () => _pickCity(_delivery),
-          error: wrong != null,
+          error: wrong.isNotEmpty,
         ),
       ),
-      if (wrong != null) _Wrong(wrong),
+      for (final w in wrong) _Wrong(w),
+      const SizedBox(height: F1Space.s32),
+      GateRow(
+        gate: _gate,
+        city: _pickup.city,
+        onPicked: (g) => setState(() => _gate = g),
+      ),
       const SizedBox(height: F1Space.s32),
       const F1ListHead('Pickup details'),
+      _useSavedRow(_pickup, F1Icons.pickup, 'Use a saved pickup location'),
+      const SizedBox(height: 12),
       _findAddress(_pickup),
       _gap,
       _address(_pickup, 'Pickup address'),
@@ -929,7 +956,7 @@ class _MCreateTabState extends State<MCreateTab> {
     return [
       _ask('How should it travel?'),
       F1TruckCard(
-        picture: const F1Rig(width: 80, partLoad: true),
+        picture: const CargoTruck(full: false),
         title: 'Part load',
         sub: 'Share a truck with other goods',
         fits: partBest ? true : null,
@@ -941,7 +968,7 @@ class _MCreateTabState extends State<MCreateTab> {
       ),
       const SizedBox(height: 12),
       F1TruckCard(
-        picture: const F1Rig(width: 80),
+        picture: const CargoTruck(full: true),
         title: 'Full truck',
         sub: 'The whole truck, only your goods',
         fits: partBest ? null : true,
@@ -1007,14 +1034,7 @@ class _MCreateTabState extends State<MCreateTab> {
     final [name, ...size] = _truckName(truck);
     final apart = formatKg((load.capacityKg - load.loadKg).abs());
     final card = F1TruckCard(
-      picture: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Image.asset(
-          truckImage(id),
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const F1Rig(width: 80),
-        ),
-      ),
+      picture: TruckAssetImage(asset: truckImage(id)),
       title: name,
       tag: best ? 'Best fit' : null,
       sub: [...size, 'carries about ${formatKg(load.capacityKg)}'].join(' · '),
@@ -1062,6 +1082,12 @@ class _MCreateTabState extends State<MCreateTab> {
     _pincode(_delivery),
     _gap,
     _saveCheck(_delivery, 'Save this receiver'),
+    const SizedBox(height: F1Space.s24),
+    SaveShipmentBox(
+      value: _saveShipment,
+      name: _shipmentName,
+      onChanged: (v) => setState(() => _saveShipment = v),
+    ),
     if (_refusal != null) ...[
       _gap,
       _mark(

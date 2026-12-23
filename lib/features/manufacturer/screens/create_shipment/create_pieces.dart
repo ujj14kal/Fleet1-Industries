@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../design/design.dart';
-import '../../../../shared/widgets/list_tools.dart';
 
 /// A pill-shaped row that opens a list and fills in the form from it.
 class FillFromRow extends StatelessWidget {
@@ -37,6 +36,7 @@ class FillFromRow extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(title, style: F1Text.rowName),
                     Text(sub, style: F1Text.sub),
@@ -52,126 +52,42 @@ class FillFromRow extends StatelessWidget {
   );
 }
 
-/// Opens a sheet to pick one of [items]. Null when nothing was picked.
-Future<T?> pickOne<T>(
-  BuildContext context, {
-  required String title,
-  required List<T> items,
-  required String Function(T) name,
-  String Function(T)? sub,
-  required String searchHint,
-  T? selected,
-}) => showF1Sheet<T>(
-  // Above the tab bar as well.
-  Navigator.of(context, rootNavigator: true).context,
-  title: title,
-  builder: (_) => _PickOne<T>(
-    items: items,
-    name: name,
-    sub: sub,
-    searchHint: searchHint,
-    selected: selected,
-  ),
-);
-
-class _PickOne<T> extends StatefulWidget {
-  const _PickOne({
-    required this.items,
-    required this.name,
-    required this.sub,
-    required this.searchHint,
-    required this.selected,
-  });
-
-  final List<T> items;
-  final String Function(T) name;
-  final String Function(T)? sub;
-  final String searchHint;
-  final T? selected;
-
-  @override
-  State<_PickOne<T>> createState() => _PickOneState<T>();
-}
-
-class _PickOneState<T> extends State<_PickOne<T>> {
-  String _search = '';
+/// The truck on the "How should it travel?" cards, with its boxes: all yours,
+/// or half of the space left for other goods.
+class CargoTruck extends StatelessWidget {
+  const CargoTruck({super.key, required this.full});
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
-    final searchable = widget.items.length > 5;
-    final found = [
-      for (final item in widget.items)
-        if (matchesSearch(_search.trim(), [
-          widget.name(item),
-          widget.sub?.call(item),
-        ]))
-          item,
-    ];
-    final rows = [
-      for (final item in found)
-        F1Row(
-          title: widget.name(item),
-          sub: widget.sub?.call(item),
-          trailing: item == widget.selected
-              ? const F1Icon(F1Icons.check, color: F1Colors.navy)
-              : const SizedBox.shrink(),
-          onTap: () => Navigator.pop(context, item),
-        ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (searchable) ...[
-          F1Search(
-            placeholder: widget.searchHint,
-            onChanged: (v) => setState(() => _search = v),
-          ),
-          const SizedBox(height: 8),
-        ],
-        // A fixed share of the screen, so the sheet stays still while typing.
-        if (searchable)
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height * .45,
-            child: found.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text('Nothing matches.', style: F1Text.body),
-                  )
-                : Material(
-                    color: F1Colors.surface,
-                    child: ListView(padding: EdgeInsets.zero, children: rows),
-                  ),
-          )
-        else
-          Material(
-            color: F1Colors.surface,
-            child: Column(children: rows),
-          ),
-      ],
-    );
-  }
-}
-
-/// Ten digits. A number pasted with +91 or a 0 in front loses that part.
-class PhoneFormatter extends TextInputFormatter {
-  const PhoneFormatter();
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
-    if (digits.length == 12 && digits.startsWith('91')) {
-      digits = digits.substring(2);
-    } else if (digits.length == 11 && digits.startsWith('0')) {
-      digits = digits.substring(1);
+    final boxes = StringBuffer();
+    for (var row = 0; row < 2; row++) {
+      for (var i = 0; i < 4; i++) {
+        final x = 6 + i * 17.75, y = 11.5 + row * 19.5;
+        boxes.write(
+          full || i >= 2
+              ? '<rect x="$x" y="$y" width="16.75" height="18.5" rx="2" fill="#ffa800"/>'
+                    '<path d="M${x + 6} ${y}h4.75v7h-4.75z" fill="#8a5a00"/>'
+              : '<rect x="${x + .75}" y="${y + .75}" width="15.25" height="17" rx="2" '
+                    'fill="none" stroke="#64748b" stroke-width="1.25" stroke-dasharray="3 2.5"/>',
+        );
+      }
     }
-    if (digits.length > 10) return oldValue;
-    if (digits == newValue.text) return newValue;
-    return TextEditingValue(
-      text: digits,
-      selection: TextSelection.collapsed(offset: digits.length),
+    final wheels = [
+      for (final x in const [17, 35, 94])
+        '<circle cx="$x" cy="58" r="8" fill="#0f172a"/>'
+            '<circle cx="$x" cy="58" r="3" fill="#ffffff"/>',
+    ].join();
+    return SvgPicture.string(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 70">'
+      '<rect x="3" y="8" width="76" height="44" rx="4" fill="#ffffff" '
+      'stroke="#1f2f58" stroke-width="2.5"/>$boxes'
+      '<path fill="#1f2f58" d="M82 19h12.5a5 5 0 0 1 4.2 2.3l8.6 13.4a6 6 0 0 1 .9 3.2V53H82zM2 51h106.2v5H2z"/>'
+      '<path fill="#eef1f9" d="M86 24h8.5l6.5 10.5H86z"/>'
+      '<path fill="#ffa800" d="M103.5 42h4.7v5h-4.7z"/>$wheels'
+      '<path d="M2 68h108" stroke="#64748b" stroke-width="1.5" stroke-linecap="round"/></svg>',
+      width: 96,
+      excludeFromSemantics: true,
     );
   }
 }

@@ -2,20 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/models/place.dart';
 import '../../core/repositories/industry_repository.dart';
 import '../../core/repositories/request_key.dart';
-import 'industry_widgets.dart';
+import '../../design/design.dart';
 
 /// Opens the Google address search. Null when nothing was chosen.
 Future<PickedPlace?> searchPlace(BuildContext context) =>
-    showModalBottomSheet<PickedPlace>(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.background,
+    showF1Sheet<PickedPlace>(
+      Navigator.of(context, rootNavigator: true).context,
+      title: 'Find address',
       builder: (_) => const _PlaceSearch(),
     );
 
@@ -24,16 +20,15 @@ class PlaceSearchButton extends StatelessWidget {
   const PlaceSearchButton({super.key, required this.onPicked});
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: () async {
-        final place = await searchPlace(context);
-        if (place != null && context.mounted) onPicked(place);
-      },
-      icon: const Icon(Icons.search_rounded, size: 18),
-      label: const Text('Find address on Google Maps'),
-    ),
+  Widget build(BuildContext context) => F1Button(
+    'Find address on Google Maps',
+    kind: F1ButtonKind.soft,
+    small: true,
+    leading: const F1Icon(F1Icons.search, size: 20, color: F1Colors.navy),
+    onPressed: () async {
+      final place = await searchPlace(context);
+      if (place != null && context.mounted) onPicked(place);
+    },
   );
 }
 
@@ -48,6 +43,7 @@ class _PlaceSearchState extends State<_PlaceSearch> {
   static const _pause = Duration(milliseconds: 400);
 
   final _session = newRequestKey();
+  final _focus = FocusNode();
   Timer? _timer;
   int _asked = 0;
   String _text = '';
@@ -56,8 +52,15 @@ class _PlaceSearchState extends State<_PlaceSearch> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    _focus.requestFocus();
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -123,62 +126,60 @@ class _PlaceSearchState extends State<_PlaceSearch> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final matches = _matches;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      F1Field(
+        label: 'Company, area or street',
+        focusNode: _focus,
+        textInputAction: TextInputAction.search,
+        onChanged: _typed,
       ),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.55,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onChanged: _typed,
-              decoration: const InputDecoration(
-                hintText: 'Company, area or street',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
-            ),
-            SizedBox(
-              height: 4,
-              child: _busy ? const LinearProgressIndicator() : null,
-            ),
-            const SizedBox(height: 8),
-            if (_error != null) Notice(_error!, kind: NoticeKind.error),
-            Expanded(
-              child: matches == null
-                  ? const Text('Type at least 3 letters.')
-                  : matches.isEmpty
-                  ? const Text(
-                      'Nothing found. Close this and type the address.',
-                    )
-                  : ListView(
-                      children: [
-                        for (final m in matches)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.location_on_outlined),
-                            title: Text(m.title),
-                            subtitle: m.detail.isEmpty ? null : Text(m.detail),
-                            onTap: () => _choose(m),
-                          ),
-                      ],
-                    ),
-            ),
-            // Google asks for its name wherever its results are shown.
-            const Text(
-              'Google Maps',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
+      const SizedBox(height: 12),
+      // A fixed share of the screen, so the sheet stays still while typing.
+      SizedBox(
+        height: MediaQuery.sizeOf(context).height * .4,
+        child: _results(),
+      ),
+      const SizedBox(height: 8),
+      // Google asks for its name wherever its results are shown.
+      Text('Google Maps', style: F1Text.fine.copyWith(color: F1Colors.ink2)),
+    ],
+  );
+
+  Widget _results() {
+    final matches = _matches;
+    return Material(
+      color: F1Colors.surface,
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          if (_error != null) ...[
+            F1Notice(title: _error!, kind: F1NoticeKind.error),
+            const SizedBox(height: 12),
           ],
-        ),
+          if (_busy)
+            for (var i = 0; i < 3; i++)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: F1Skeleton(height: 44, radius: F1Radius.md),
+              )
+          else if (matches == null)
+            Text('Type at least 3 letters.', style: F1Text.sub)
+          else if (matches.isEmpty)
+            Text(
+              'Nothing found. Close this and type the address.',
+              style: F1Text.body,
+            )
+          else
+            for (final m in matches)
+              F1Row(
+                leading: const F1Icon(F1Icons.location, color: F1Colors.navy),
+                title: m.title,
+                sub: m.detail.isEmpty ? null : m.detail,
+                onTap: () => _choose(m),
+              ),
+        ],
       ),
     );
   }

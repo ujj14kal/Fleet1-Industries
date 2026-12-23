@@ -8,7 +8,9 @@ import 'package:fleet1_app/core/repositories/sample_industry_repository.dart';
 import 'package:fleet1_app/core/router/app_router.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
 import 'package:fleet1_app/design/design.dart';
-import 'package:fleet1_app/features/manufacturer/screens/create_shipment/create_pieces.dart';
+import 'package:fleet1_app/features/manufacturer/screens/create_shipment/static_parts.dart';
+import 'package:fleet1_app/shared/widgets/location_form_sheet.dart';
+import 'package:fleet1_app/shared/widgets/pick_one.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -162,10 +164,11 @@ void main() {
     await settle(tester);
     expect(find.text('Bengaluru → Mumbai'), findsOneWidget);
 
-    // A place FLEET1 does not serve changes nothing.
-    appRouter.go('/m/create?from=Atlantis');
+    // An old shipment's place that FLEET1 cannot price has to be replaced.
+    appRouter.go('/m/create?from=Port+Blair&to=Mumbai');
     await settle(tester);
-    expect(find.text('Bengaluru → Mumbai'), findsOneWidget);
+    expect(find.text('… → Mumbai'), findsOneWidget);
+    expect(find.textContaining('Port Blair is not on our'), findsOneWidget);
     await close(tester);
   });
 
@@ -368,6 +371,99 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('parts without a backend never reach the booking', (
+    tester,
+  ) async {
+    await open(tester, trip);
+    await tap(tester, find.text('Use a saved shipment'));
+    await tap(tester, find.text('Textile run'));
+    expect(find.textContaining('Nothing was filled in'), findsOneWidget);
+    expect(find.text('Bengaluru → Mumbai'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+
+    await tap(tester, find.text('Set loading gate on map'));
+    expect(find.text('Loading gate in Bengaluru'), findsOneWidget);
+    await tap(tester, find.text('Gate 3 · Warehouse'));
+    await tap(tester, find.text('Confirm this gate'));
+    expect(find.text('Gate 3 · Warehouse'), findsOneWidget);
+    expect(find.textContaining('Not sent with the booking'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+
+    await fillRoute(tester);
+    await fillLoad(tester);
+    await next(tester);
+    await fillReceiver(tester);
+    await tap(tester, find.text('Save this shipment'));
+    expect(find.textContaining('It will not be saved yet'), findsOneWidget);
+    await type(tester, 'Name it (optional)', 'Weekly');
+    await tap(tester, find.text('Review'));
+    expect('${repo.asked}', isNot(contains('Gate 3')));
+    expect('${repo.asked}', isNot(contains('Weekly')));
+    expect(find.textContaining('Gate 3'), findsNothing);
+    await tap(tester, find.textContaining('Confirm booking'));
+    expect(find.text('Shipment booked'), findsOneWidget);
+    expect(find.textContaining('coming soon'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('without sample data there are no example gates or shipments', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: LoadingGatePage(city: 'Pune', examples: false)),
+    );
+    expect(find.text('No gates yet'), findsOneWidget);
+    expect(find.textContaining('Gate 1'), findsNothing);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: SavedShipmentRow(examples: false)),
+      ),
+    );
+    await settle(tester);
+    await tap(tester, find.text('Use a saved shipment'));
+    expect(find.text('No saved shipments yet'), findsOneWidget);
+    expect(find.text('Textile run'), findsNothing);
+  });
+
+  for (final letters in [1.0, 2.0]) {
+    testWidgets('the location form saves, letters x$letters', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      bool? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  saved = await showLocationForm(context, type: 'pickup'),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tap(tester, find.text('Open'));
+      await tap(tester, find.text('Save location'));
+      expect(find.text('Give this location a name.'), findsOneWidget);
+      await type(tester, 'Location name', 'Main store');
+      await type(tester, 'Contact name', 'Asha');
+      await type(tester, 'Phone', '9000000006');
+      await type(tester, 'Address', 'Plot 1');
+      await type(tester, 'PIN code', '110001');
+      await tap(tester, field('City'));
+      await tap(tester, find.text('Agra'));
+      await tap(tester, find.text('Save location'));
+      expect(saved, isTrue);
+      expect((await repo.listLocations()).single.city, 'Agra');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('a pasted phone number loses +91 or 0', () {
     String paste(String text) => const PhoneFormatter()
         .formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: text))
@@ -388,6 +484,10 @@ void main() {
     ) async {
       await open(tester, trip, size: size, letters: letters);
       await next(tester); // All problems of the first step.
+      await tap(tester, find.text('Set loading gate on map'));
+      await tap(tester, find.text('Confirm this gate'));
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
       await tap(tester, find.text('Bengaluru'));
       await tap(tester, find.text('Agra').last);
       await fillRoute(tester);
