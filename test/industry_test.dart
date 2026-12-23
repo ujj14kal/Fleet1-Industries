@@ -201,7 +201,7 @@ void main() {
       'home': (() => '/m/home', 'Invoices to pay'),
       'shipments': (() => '/m/shipments', 'Shipments'),
       'booking': (() => '/m/create', 'New Booking'),
-      'tracking': (() => '/m/tracking', 'GPS updated'),
+      'tracking': (() => '/m/tracking', '2 trucks on the road'),
       'profile': (() => '/m/profile', 'Billing and payments'),
       'locations': (() => '/m/locations', 'Add pickup location'),
       'team': (() => '/m/team', 'Add Person'),
@@ -363,12 +363,13 @@ void main() {
     double left() =>
         tester.getBottomLeft(find.byType(CustomScrollView)).dy - top();
     final resting = top();
+    expect(find.text('HR 55 XX 0002').hitTestable(), findsOneWidget);
 
     // By the button, and back.
     await tester.tap(find.byTooltip('Show the full map'));
     await settle(tester);
     expect(left(), lessThan(100));
-    expect(find.text('GPS updated').hitTestable(), findsNothing);
+    expect(find.text('HR 55 XX 0002').hitTestable(), findsNothing);
     expect(find.byTooltip('Show the details').hitTestable(), findsOneWidget);
     await tester.tap(find.byTooltip('Show the details'));
     await settle(tester);
@@ -474,7 +475,12 @@ void main() {
       await settle(tester);
       expect(
         tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, s.displayCode))
+            .widget<ChoiceChip>(
+              find.widgetWithText(
+                ChoiceChip,
+                '${s.displayCode} · ${s.receiverCity}',
+              ),
+            )
             .selected,
         isTrue,
       );
