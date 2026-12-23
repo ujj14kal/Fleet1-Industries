@@ -119,7 +119,7 @@ void main() {
         await tap(tester, find.widgetWithText(F1Row, row));
         expect(where(), path);
       }
-      expect(find.text('Contact support'), findsOneWidget);
+      expect(find.text('Push notifications'), findsOneWidget);
       expect(find.byType(F1TabBar), findsOneWidget);
       await tap(tester, find.bySemanticsLabel('Back'));
       expect(where(), '/m/profile');
@@ -222,10 +222,47 @@ void main() {
     });
   });
 
-  testWidgets('settings has no switch that does nothing', (tester) async {
-    await open(tester, '/m/settings');
-    expect(find.byType(F1Switch), findsNothing);
+  testWidgets('settings that do nothing yet say so, and save nothing', (
+    tester,
+  ) async {
+    // Tall, so that the whole list is built.
+    const tall = Size(390, 2600);
+    await open(tester, '/m/settings', size: tall);
     expect(find.text('Fleet1 · version 4.5.6'), findsOneWidget);
+    // Seven switches, the city, the booking type, drafts, language, terms.
+    expect(find.byType(F1Switch), findsNWidgets(7));
+    expect(find.textContaining(RegExp('^Coming soon')), findsNWidgets(12));
+    expect(find.text('Coming soon. Does not lock yet'), findsOneWidget);
+    expect(find.text('Coming soon. Hides nothing yet'), findsOneWidget);
+
+    List<bool> values() => [
+      for (final s in tester.widgetList<F1Switch>(find.byType(F1Switch)))
+        s.value,
+    ];
+    final before = values();
+    await tap(tester, find.text('App lock'));
+    await tap(tester, find.text('Push notifications'));
+    // Without push there are no updates or delay alerts either.
+    expect(values().take(3), [false, false, false]);
+    await fill(tester, 'Usual pickup city', 'Pune');
+    await tap(tester, find.text('Language'));
+    expect(find.text('The app stays in English for now.'), findsOneWidget);
+    await tap(tester, find.text('हिन्दी'));
+    await tap(tester, find.text('Terms and privacy'));
+    expect(find.textContaining('page is coming soon'), findsOneWidget);
+
+    // Kept while the app is open, but not saved on the phone.
+    appRouter.go('/m/profile');
+    await settle(tester);
+    await open(tester, '/m/settings', size: tall);
+    expect(values().last, isTrue);
+    expect(find.text('Pune'), findsOneWidget);
+    expect(find.text('हिन्दी'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
+
+    await tap(tester, find.text('App lock'));
+    await tap(tester, find.text('Push notifications'));
+    expect(values(), before);
     await close(tester);
   });
 
@@ -241,45 +278,39 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a location is added, changed and deleted', (tester) async {
+  testWidgets('locations open the form, and can be deleted', (tester) async {
     await open(tester, '/m/locations');
     expect(find.text('None saved yet'), findsNWidgets(2));
     await tap(tester, button('Add pickup location'));
-    await tap(tester, button('Save location'));
-    expect(find.text('Give this location a name.'), findsOneWidget);
-    await fill(tester, 'Location name', 'Main warehouse');
-    await fill(tester, 'Contact name', 'Ravi');
-    await fill(tester, 'Phone', '9000000006');
-    await fill(tester, 'Address', 'Plot 1');
-    await fill(tester, 'PIN code', '110001');
-    await tap(tester, button('Save location'));
-    expect(find.text('Select the pickup city.'), findsOneWidget);
-    await tap(tester, field('City'));
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(F1Search),
-        matching: find.byType(TextField),
-      ),
-      'agra',
-    );
-    await settle(tester);
-    await tap(tester, find.widgetWithText(F1Row, 'Agra'));
-    await tap(tester, button('Save location'));
-    expect(find.text('Main warehouse'), findsOneWidget);
-    expect(find.text('Plot 1, Agra 110001'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
 
+    await industryRepository.saveLocation(
+      const SavedLocation(
+        id: 'a',
+        type: 'pickup',
+        label: 'Main warehouse',
+        contactName: 'Ravi',
+        phone: '9000000006',
+        address: 'Plot 1',
+        city: 'Agra',
+        pincode: '110001',
+      ),
+    );
+    appRouter.go('/m/profile');
+    await open(tester, '/m/locations');
+    expect(find.text('Plot 1, Agra 110001'), findsOneWidget);
     await tap(tester, find.text('Edit'));
-    await fill(tester, 'Location name', 'Old warehouse');
-    await tap(tester, button('Save location'));
-    expect(find.text('Old warehouse'), findsOneWidget);
-    expect(await industryRepository.listLocations(), hasLength(1));
+    expect(find.widgetWithText(TextField, 'Plot 1'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await settle(tester);
 
     await tap(tester, find.text('Delete'));
     await tap(tester, button('Keep it'));
-    expect(find.text('Old warehouse'), findsOneWidget);
+    expect(find.text('Main warehouse'), findsOneWidget);
     await tap(tester, find.text('Delete'));
     await tap(tester, button('Delete'));
-    expect(find.text('Old warehouse'), findsNothing);
+    expect(find.text('Main warehouse'), findsNothing);
     await close(tester);
   });
 
@@ -337,13 +368,14 @@ void main() {
   });
 
   testWidgets('no internet: says so, and tries again', (tester) async {
-    final repo = industryRepository = _Offline();
+    final repo = _Offline();
+    industryRepository = repo;
     for (final (route, text) in [
       ('/m/locations', 'Pickup locations'),
       ('/m/team', 'Add person'),
       ('/m/invoice/${store.invoices.first.id}', 'Booking ID'),
     ]) {
-      (repo as _Offline).offline = true;
+      repo.offline = true;
       await open(tester, route);
       expect(find.text('No internet'), findsOneWidget, reason: route);
       expect(find.text(text), findsNothing);
@@ -369,13 +401,14 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       }
 
-      await check('/m/settings', [], 'Contact support');
+      // Goes down the whole page to the last row.
+      await check('/m/settings', [
+        find.text('Terms and privacy'),
+      ], 'Contact support');
       await check('/m/settings', [find.text('Change password')], 'Continue');
       await check('/m/profile', [find.text('Edit').first], 'Save changes');
       await check('/m/profile', [button('Sign out')], 'Stay');
-      await check('/m/locations', [
-        button('Add pickup location'),
-      ], 'Save location');
+      await check('/m/settings', [find.text('Language')], 'हिन्दी');
       await check('/m/team', [button('Add person')], 'Send invite');
       await check('/m/team', [find.text('Sample Booker')], 'Remove from team');
       await check('/m/invoice/${store.invoices.last.id}', [

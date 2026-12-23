@@ -175,7 +175,7 @@ class _MProfileTabState extends State<MProfileTab> {
             _open(
               F1Icons.settings,
               'Settings',
-              'Password, help and support',
+              'Alerts, shipments, privacy',
               () {
                 context.push('/m/settings');
               },
@@ -363,6 +363,8 @@ class _EditProfileState extends State<_EditProfile> {
                       textInputAction: TextInputAction.next,
                     ),
                     const SizedBox(height: 16),
+                    // STATIC: with the real backend this box is read-only, because
+                    // save_my_profile does not take a company name.
                     F1Field(
                       label: 'Company',
                       controller: _company,

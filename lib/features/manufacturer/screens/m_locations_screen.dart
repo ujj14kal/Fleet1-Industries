@@ -6,8 +6,8 @@ import '../../../design/design.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/industry_widgets.dart' show goBack;
 import '../../../shared/widgets/list_tools.dart' show matchesSearch;
+import '../../../shared/widgets/location_form_sheet.dart' show showLocationForm;
 import '../account/account_parts.dart';
-import '../account/location_sheet.dart';
 
 class MLocationsScreen extends StatefulWidget {
   const MLocationsScreen({super.key});
@@ -39,7 +39,7 @@ class _MLocationsScreenState extends State<MLocationsScreen>
   }
 
   Future<void> _edit(String type, [SavedLocation? existing]) async {
-    if (await showLocationSheet(context, type: type, existing: existing)) {
+    if (await showLocationForm(context, type: type, existing: existing)) {
       await load();
     }
   }
