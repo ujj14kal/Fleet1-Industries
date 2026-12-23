@@ -85,27 +85,6 @@ abstract final class MapPins {
         );
       }();
 
-  /// The hub on the way, with its name beside it.
-  static Future<MapPin> hub() => _drawn['hub'] ??= () {
-    final name = _words('Hub', F1Colors.ink, 11, family: F1Text.text);
-    const at = Offset(12, 14);
-    return _pin(Size(name.width + 48, 30), at, (c) {
-      final tag = RRect.fromLTRBR(
-        26,
-        4,
-        name.width + 42,
-        24,
-        const Radius.circular(10),
-      );
-      _shadow(c, tag);
-      c
-        ..drawRRect(tag, Paint()..color = F1Colors.surface)
-        ..drawCircle(at, 9, Paint()..color = const Color(0xFF8FA0C4))
-        ..drawCircle(at, 6, Paint()..color = F1Colors.surface);
-      name.paint(c, Offset(34, 14 - name.height / 2));
-    });
-  }();
-
   /// Drawn at three times its size, so it is sharp on every phone.
   static Future<MapPin> _pin(
     Size size,
