@@ -4,12 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../design/design.dart';
 
 /// Pieces shared by the shipment screens: the list, the details, the tags and
 /// the delivery proof.
+
+/// Whether parts of the design that have no data yet may show an example. Only
+/// with sample data: a real company must never see made-up facts. Tests turn
+/// it off to see what a real company sees.
+bool showDesignExamples = AppConfig.useSampleData;
 
 /// `9:05 am`
 String shipmentTime(DateTime at) =>
@@ -199,6 +205,17 @@ String shipmentPlace(ShipmentModel s) => switch (F1Status.of(s.status)) {
   F1Status.delivered => 'Reached ${s.receiverCity}',
   F1Status.cancelled => 'Cancelled',
 };
+
+/// The line under [shipmentPlace] while the goods are on their way.
+// STATIC: needs an arrival time for each shipment from the backend.
+String get shipmentArrival => showDesignExamples
+    ? 'Arrives today, 6:30 pm'
+    : 'Arrival time not available yet';
+
+/// What stands beside the pickup city.
+// STATIC: needs the loading gate saved with the booking.
+String get pickupGate =>
+    showDesignExamples ? 'Pickup · Gate 2 · Loading dock' : 'Pickup';
 
 /// The history as the design shows it: oldest first, then the one step that
 /// surely follows. [updates] come oldest first.

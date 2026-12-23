@@ -318,9 +318,22 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
               ),
             ),
           ]),
+        if (status.stage == 0) _cancel(),
       ],
     );
   }
+
+  /// Before a truck has the goods, as the last thing on the page.
+  // STATIC: needs a call that cancels a booking and says if a fee applies.
+  Widget _cancel() => Padding(
+    padding: const EdgeInsets.only(top: F1Space.s8),
+    child: F1Button(
+      'Cancel shipment',
+      kind: F1ButtonKind.danger,
+      onPressed: () =>
+          showF1Toast(context, 'Coming soon. This shipment is not cancelled.'),
+    ),
+  );
 
   Widget _section(String title, List<Widget> zones) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -331,14 +344,14 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
     ],
   );
 
-  /// The newest thing known, under the heading. The design shows an arrival
-  /// time here, which the server does not send.
+  /// The newest thing known, under the heading.
   String? _news(ShipmentModel s, F1Status status) {
     if (status.stage == 0) {
       return s.pickupDate == null
           ? null
           : 'Pickup planned for ${shipmentDay(s.pickupDate!)}';
     }
+    if (s.isActive) return shipmentArrival;
     final at = _proof?.deliveredAt ?? _updates.lastOrNull?.createdAt;
     if (at == null) return null;
     return status == F1Status.delivered
@@ -365,7 +378,7 @@ class _Path extends StatelessWidget {
       spacing: 12,
       children: [
         Expanded(child: Text(name, style: city)),
-        F1AtMost(share: .3, child: Text(what, style: F1Text.sub)),
+        F1AtMost(share: .4, child: Text(what, style: F1Text.sub)),
       ],
     );
     // To the middle of the first and the last line of text.
@@ -383,7 +396,7 @@ class _Path extends StatelessWidget {
           padding: const EdgeInsets.only(left: 26),
           child: Column(
             spacing: 16,
-            children: [stop(from, 'Pickup'), stop(to, 'Delivery')],
+            children: [stop(from, pickupGate), stop(to, 'Delivery')],
           ),
         ),
       ],

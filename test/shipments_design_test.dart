@@ -98,6 +98,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     store.seed();
     industryRepository = repo = _Repository();
+    showDesignExamples = true;
   });
 
   group('list', () {
@@ -205,6 +206,56 @@ void main() {
       store.signOut();
       await open(tester, '/m/shipments');
       expect(find.text('No shipments yet'), findsOneWidget);
+    });
+  });
+
+  group('parts without data yet', () {
+    testWidgets('a filter that cannot filter says so', (tester) async {
+      await open(tester, '/m/shipments');
+      expect(chipOf(tester, 'At hub').count, isNull);
+      await tap(tester, chip('At hub'));
+      expect(find.text('The At hub filter is coming soon'), findsOneWidget);
+      expect(chipOf(tester, 'All').selected, isTrue);
+      expect(find.byType(F1ShipmentRow), findsNWidgets(6));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a link brings its chip into view', (tester) async {
+      await open(tester, '/m/shipments?tab=3');
+      final place = tester.getRect(chip('Cancelled'));
+      expect(place.left, greaterThanOrEqualTo(0));
+      expect(place.right, lessThanOrEqualTo(390));
+    });
+
+    testWidgets('cancel does not pretend to cancel', (tester) async {
+      final s = store.shipments.first;
+      await open(tester, '/m/shipment/${s.id}');
+      await tap(tester, find.text('Cancel shipment'));
+      expect(find.textContaining('is not cancelled'), findsOneWidget);
+      expect(store.shipments.first.status, 'pending');
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpWidget(const SizedBox());
+      final moving = store.shipments.firstWhere((s) => s.isTrackable);
+      await open(tester, '/m/shipment/${moving.id}');
+      expect(find.text('Cancel shipment'), findsNothing);
+    });
+
+    testWidgets('examples never reach a real company', (tester) async {
+      final moving = store.shipments.firstWhere((s) => s.isTrackable);
+      await open(tester, '/m/shipments');
+      expect(find.text('Draft'), findsOneWidget);
+      await open(tester, '/m/shipment/${moving.id}');
+      expect(find.text('Arrives today, 6:30 pm'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      showDesignExamples = false;
+      await open(tester, '/m/shipments');
+      expect(find.text('Draft'), findsNothing);
+      expect(find.byType(F1ShipmentRow), findsNWidgets(6));
+      await open(tester, '/m/shipment/${moving.id}');
+      expect(find.text('Arrival time not available yet'), findsOneWidget);
+      expect(find.textContaining('6:30'), findsNothing);
+      expect(find.textContaining('Gate'), findsNothing);
     });
   });
 

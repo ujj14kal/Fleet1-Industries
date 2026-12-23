@@ -31,6 +31,12 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     ShipmentGroup.cancelled,
   ];
 
+  /// Filters of the design that cannot filter yet. Their numbers come after
+  /// the ones other screens link to.
+  // STATIC: needs these groups in `list_shipments`, and a total for each.
+  static const _soon = {4: 'Booked', 5: 'Picked up', 6: 'At hub', 7: 'Moving'};
+
+  final _chips = GlobalKey();
   final _searchCtrl = TextEditingController();
   final _scroll = ScrollController();
   String _search = '';
@@ -51,6 +57,7 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
   void initState() {
     super.initState();
     _refresh();
+    _bringChipIntoView();
   }
 
   @override
@@ -78,12 +85,18 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     final run = ++_totalsRun;
     try {
       final totals = await industryRepository.dashboardSummary();
-      if (mounted && run == _totalsRun) setState(() => _totals = totals);
+      if (!mounted || run != _totalsRun) return;
+      // The first numbers make the chips wider.
+      if (_totals == null) _bringChipIntoView();
+      setState(() => _totals = totals);
     } catch (_) {}
   }
 
   /// Keeps the address in step, so a link to a tab always opens that tab.
   void _pick(int tab) {
+    if (_soon[tab] case final name?) {
+      return showF1Toast(context, 'The $name filter is coming soon');
+    }
     if (tab == _tab) return;
     setState(() => _show(tab));
     context.go('/m/shipments?tab=$tab');
@@ -93,7 +106,26 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     if (_valid(tab) == _tab) return;
     _tab = _valid(tab);
     _reload();
+    _bringChipIntoView();
   }
+
+  /// A link may choose a chip that is off the edge of the row.
+  void _bringChipIntoView() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        void visit(Element e) {
+          final w = e.widget;
+          if (w is! F1ChoicePill) return e.visitChildren(visit);
+          if (w.selected) {
+            Scrollable.ensureVisible(
+              e,
+              alignment: .5,
+              duration: F1Motion.of(e, F1Motion.quick),
+            );
+          }
+        }
+
+        if (mounted) _chips.currentContext?.visitChildElements(visit);
+      });
 
   void _reload() {
     // May run while the tab is being changed from a rebuild.
@@ -141,13 +173,16 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
                   ),
                 ),
                 F1Chips<int>(
+                  key: _chips,
                   selected: _tab,
                   onSelected: _pick,
                   chips: [
                     (value: 0, label: 'All', count: totals?.total),
                     (value: 1, label: 'Active', count: totals?.active),
+                    for (final MapEntry(:key, :value) in _soon.entries)
+                      (value: key, label: value, count: null),
                     (value: 2, label: 'Delivered', count: totals?.delivered),
-                    // The server has no total for these.
+                    // STATIC: needs a total of cancelled shipments.
                     (value: 3, label: 'Cancelled', count: null),
                   ],
                 ),
@@ -173,13 +208,19 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     final items = _list.items;
     // Below the rows, while there is more to come or something went wrong.
     final end = items.isEmpty || _list.error != null || _list.hasMore;
+    final top =
+        showDesignExamples && items.isNotEmpty && _tab == 0 && _search.isEmpty
+        ? 1
+        : 0;
     return ListView.builder(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(F1Space.gutter),
-      itemCount: items.length + (end ? 1 : 0),
-      itemBuilder: (context, i) {
+      itemCount: top + items.length + (end ? 1 : 0),
+      itemBuilder: (context, at) {
+        if (at < top) return const _DraftCard();
+        final i = at - top;
         // Five rows before the end, so scrolling does not have to wait.
         if (i >= items.length - 5) _more();
         if (i == items.length) return items.isEmpty ? _noRows() : _end();
@@ -258,6 +299,64 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
               ],
             ),
           ),
+  );
+}
+
+/// A shipment that was started and not booked. A real company has no drafts
+/// yet, so this shows only among the sample data.
+// STATIC: needs a place to save a half-filled booking.
+class _DraftCard extends StatelessWidget {
+  const _DraftCard();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: F1Space.s12),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: F1Colors.surface,
+        borderRadius: F1Radius.md,
+        border: Border.all(color: F1Colors.amber, width: 1.5),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: F1Colors.amber,
+                    borderRadius: F1Radius.pill,
+                  ),
+                  child: Text(
+                    'Draft',
+                    style: F1Text.fine.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const F1Route('Bengaluru', 'Mumbai'),
+                Text('Electronics · Step 2 of 4', style: F1Text.sub),
+              ],
+            ),
+          ),
+          F1AtMost(
+            share: .4,
+            child: F1Button(
+              'Resume',
+              small: true,
+              expand: false,
+              onPressed: () => showF1Toast(context, 'Drafts are coming soon'),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 
