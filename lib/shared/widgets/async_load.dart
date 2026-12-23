@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/repositories/industry_repository.dart';
+import '../../design/design.dart';
 
 class LoadError extends StatelessWidget {
   final Object error;
@@ -8,18 +9,10 @@ class LoadError extends StatelessWidget {
   const LoadError({super.key, required this.error, required this.onRetry});
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(errorMessage(error), textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => F1LoadFailed(
+    title: 'This did not load',
+    body: errorMessage(error),
+    onRetry: onRetry,
   );
 }
 

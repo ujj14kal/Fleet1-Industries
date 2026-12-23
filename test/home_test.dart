@@ -201,7 +201,11 @@ void main() {
 
     await tap(tester, find.text('Find trucks'));
     expect(place.path, '/m/create');
-    expect(place.queryParameters, {'from': 'Mumbai', 'to': 'Kochi'});
+    // The booking takes the cities and clears them from the address.
+    expect(place.queryParameters, isEmpty);
+    expect(find.text('New shipment'), findsOneWidget);
+    expect(find.text('Mumbai'), findsWidgets);
+    expect(find.text('Kochi'), findsWidgets);
     await close(tester);
   });
 
@@ -212,7 +216,9 @@ void main() {
     await open(tester, '/m/home');
     await tap(tester, find.text('Book').first);
     expect(place.path, '/m/create');
-    expect(place.queryParameters, {'from': 'Navi Mumbai', 'to': 'Daman & Diu'});
+    // Neither is on the city list, so the booking names both and asks.
+    expect(find.textContaining('Navi Mumbai is not on'), findsOneWidget);
+    expect(find.textContaining('Daman & Diu is not on'), findsOneWidget);
     await close(tester);
   });
 

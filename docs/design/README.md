@@ -30,7 +30,7 @@ import '../../../design/design.dart';
 ## Rules
 
 1. Only the look and the layout change. Keep the repositories, services, routes, permission checks and safety checks that a screen has today.
-2. Never make up data. If the design shows something the app has no data for, leave it out and say so.
+2. Never make up data for a real user. Parts of the design with no backend yet are static: they look right, say "Coming soon" or "Not available yet", save nothing, and carry a `// STATIC:` comment that names the backend they need. Example values show only in sample-data mode.
 3. If a screen has something the design forgot, keep it and dress it in the kit.
 4. Do not edit `lib/design/`, the theme, `m_shell.dart` or `lib/shared/widgets/`: other screens use them. If a piece is missing, build it in your own screen's folder.
 5. A new route goes into `app_router.dart` as a small addition.
