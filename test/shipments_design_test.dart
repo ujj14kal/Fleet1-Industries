@@ -214,10 +214,22 @@ void main() {
       await open(tester, '/m/shipments');
       expect(chipOf(tester, 'At hub').count, isNull);
       await tap(tester, chip('At hub'));
-      expect(find.text('The At hub filter is coming soon'), findsOneWidget);
+      expect(find.text('Coming soon'), findsOneWidget);
       expect(chipOf(tester, 'All').selected, isTrue);
       expect(find.byType(F1ShipmentRow), findsNWidgets(6));
       await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('an arrival time shows only on the way', (tester) async {
+      for (final s in [
+        store.shipments.firstWhere((s) => s.isDelivered),
+        add('cancelled'),
+      ]) {
+        await open(tester, '/m/shipment/${s.id}');
+        expect(find.text('Shipment details'), findsOneWidget);
+        expect(find.textContaining('Arriv'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('a link brings its chip into view', (tester) async {

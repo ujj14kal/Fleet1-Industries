@@ -94,9 +94,7 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
 
   /// Keeps the address in step, so a link to a tab always opens that tab.
   void _pick(int tab) {
-    if (_soon[tab] case final name?) {
-      return showF1Toast(context, 'The $name filter is coming soon');
-    }
+    if (_soon.containsKey(tab)) return showF1Toast(context, 'Coming soon');
     if (tab == _tab) return;
     setState(() => _show(tab));
     context.go('/m/shipments?tab=$tab');
@@ -179,11 +177,11 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
                   chips: [
                     (value: 0, label: 'All', count: totals?.total),
                     (value: 1, label: 'Active', count: totals?.active),
-                    for (final MapEntry(:key, :value) in _soon.entries)
-                      (value: key, label: value, count: null),
                     (value: 2, label: 'Delivered', count: totals?.delivered),
                     // STATIC: needs a total of cancelled shipments.
                     (value: 3, label: 'Cancelled', count: null),
+                    for (final MapEntry(:key, :value) in _soon.entries)
+                      (value: key, label: value, count: null),
                   ],
                 ),
               ],
