@@ -1,52 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
+import '../../../design/design.dart';
 import '../../../shared/constants/cities.dart';
 import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/constants/weight_limits.dart';
-import '../../../shared/widgets/custom_text_field.dart';
-import '../../../shared/widgets/fleet1_app_bar.dart';
 import '../../../shared/widgets/industry_widgets.dart';
-import '../../../shared/widgets/list_tools.dart';
 import '../../../shared/widgets/location_form_sheet.dart';
 import '../../../shared/widgets/place_search.dart';
-import '../../../shared/widgets/primary_button.dart';
-import '../../../shared/widgets/truck_asset_image.dart';
 import '../../../shared/widgets/truck_load_status.dart';
 import '../../../shared/widgets/weight_rule_link.dart';
+import 'create_shipment/create_pieces.dart';
 import 'm_booking_review_screen.dart';
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
 const kMaxPackages = 1000;
 
+/// Around the full load threshold, both ways to travel are fine.
+bool _bothWork(double kg) => kg >= 4000 && kg <= 6000;
+
+/// The booking form in four steps. Everything typed lives here, not in the
+/// steps, so going back and forth keeps it.
 class MCreateTab extends StatefulWidget {
-  final String? initialLoadType;
-  const MCreateTab({super.key, this.initialLoadType});
+  /// Starting values from the address. Used once, then taken off it.
+  final String? initialLoadType, initialFrom, initialTo;
+  const MCreateTab({
+    super.key,
+    this.initialLoadType,
+    this.initialFrom,
+    this.initialTo,
+  });
   @override
   State<MCreateTab> createState() => _MCreateTabState();
 }
 
 /// Contact and address fields for one end of the trip.
 class _Stop {
+  _Stop(this.type);
+
+  /// 'pickup' or 'delivery'.
+  final String type;
   final name = TextEditingController();
   final phone = TextEditingController();
   final address = TextEditingController();
   final pincode = TextEditingController();
-  String? city;
+  final cityText = TextEditingController();
   bool save = false;
+
+  String? get city => cityText.text.isEmpty ? null : cityText.text;
+  set city(String? v) => cityText.text = kCities.containsKey(v) ? v! : '';
 
   List<TextEditingController> get controllers => [
     name,
     phone,
     address,
     pincode,
+    cityText,
   ];
 
   void fill(SavedLocation l) {
@@ -54,7 +68,7 @@ class _Stop {
     phone.text = l.phone;
     address.text = l.address;
     pincode.text = l.pincode;
-    city = kCities.containsKey(l.city) ? l.city : null;
+    city = l.city;
     save = false;
   }
 
@@ -62,65 +76,110 @@ class _Stop {
     for (final c in controllers) {
       c.clear();
     }
-    city = null;
     save = false;
   }
 
-  String? problem(String who) => addressProblem(
-    who: who,
-    name: name.text,
-    phone: phone.text,
-    address: address.text,
-    city: city,
-    pincode: pincode.text,
+  /// What is wrong, by field. Each field goes through the check that saved
+  /// locations use, with the others filled in.
+  Map<String, String> problems() {
+    String? check({
+      String name = 'x',
+      String phone = '0000000000',
+      String address = 'x',
+      String? city = 'x',
+      String pincode = '000000',
+    }) => addressProblem(
+      who: type,
+      name: name,
+      phone: phone,
+      address: address,
+      city: city,
+      pincode: pincode,
+    );
+    return {
+      'city': ?check(city: city),
+      'address': ?check(address: address.text),
+      'pincode': ?check(pincode: pincode.text),
+      'name': ?check(name: name.text),
+      'phone': ?check(phone: phone.text),
+    };
+  }
+
+  SavedLocation toSave() => SavedLocation(
+    id: newRequestKey(),
+    label: '${name.text.trim()}, $city',
+    type: type,
+    contactName: name.text.trim(),
+    phone: phone.text.trim(),
+    address: address.text.trim(),
+    city: city!,
+    pincode: pincode.text.trim(),
   );
 }
 
 class _MCreateTabState extends State<MCreateTab> {
+  static const _steps = ['Route', 'Load', 'Truck', 'Receiver'];
+
   final _goods = TextEditingController();
-  final _packages = TextEditingController();
+  final _units = TextEditingController();
   final _weight = TextEditingController();
-  final _instructions = TextEditingController();
-  final _pickup = _Stop();
-  final _delivery = _Stop();
+  final _notes = TextEditingController();
+  final _dateText = TextEditingController();
+  final _pickup = _Stop('pickup');
+  final _delivery = _Stop('delivery');
   final _scroll = ScrollController();
 
+  /// Marks fields, so that the first one with a problem can be scrolled to.
+  final _marks = <String, GlobalKey>{};
+
+  int _step = 0;
   String _loadType = 'part_load';
   String _packaging = 'Box';
   String? _truckId;
   DateTime? _pickupDate;
-  String? _error;
-
-  /// The refusal is about weight, so the link to the rule is shown with it.
-  bool _tooHeavy = false;
   List<SavedLocation> _saved = [];
+
+  /// Problems of the step on screen, by field.
+  Map<String, String> _errors = {};
+
+  /// Why no price could be given, and whether that is about weight. The link
+  /// to the government rule is shown with a weight refusal.
+  String? _refusal;
+  bool _tooHeavy = false;
+  bool _pricing = false;
 
   double get _weightKg {
     final kg = double.tryParse(_weight.text.trim()) ?? 0;
     return kg.isFinite ? kg : 0;
   }
 
+  bool get _full => _loadType == 'full_load';
+
   @override
   void initState() {
     super.initState();
-    _loadType = widget.initialLoadType ?? 'part_load';
+    _useStartingValues();
     _loadSaved();
   }
 
   @override
   void didUpdateWidget(covariant MCreateTab old) {
     super.didUpdateWidget(old);
-    final type = widget.initialLoadType;
-    if (type != null && type != old.initialLoadType) _loadType = type;
+    if (widget.initialLoadType != old.initialLoadType ||
+        widget.initialFrom != old.initialFrom ||
+        widget.initialTo != old.initialTo) {
+      _useStartingValues();
+    }
   }
 
   @override
   void dispose() {
     for (final c in [
       _goods,
-      _packages,
+      _units,
       _weight,
-      _instructions,
+      _notes,
+      _dateText,
       ..._pickup.controllers,
       ..._delivery.controllers,
     ]) {
@@ -130,106 +189,272 @@ class _MCreateTabState extends State<MCreateTab> {
     super.dispose();
   }
 
-  Future<void> _loadSaved() async {
+  // ── Filling in ───────────────────────────────────────────
+  void _useStartingValues() {
+    final type = widget.initialLoadType;
+    if (type == null &&
+        widget.initialFrom == null &&
+        widget.initialTo == null) {
+      return;
+    }
+    if (type == 'part_load' || type == 'full_load') {
+      _loadType = type!;
+      if (!_full) _truckId = null;
+    }
+    for (final (stop, asked) in [
+      (_pickup, widget.initialFrom),
+      (_delivery, widget.initialTo),
+    ]) {
+      final wanted = asked?.trim().toLowerCase();
+      final city = kCities.keys
+          .where((c) => c.toLowerCase() == wanted)
+          .firstOrNull;
+      if (city == null || city == stop.city) continue;
+      // An address in another city does not belong to this trip.
+      stop.address.clear();
+      stop.pincode.clear();
+      stop.city = city;
+    }
+    // From the top, so that every step is checked against the new values.
+    _step = 0;
+    _errors = {};
+    _refusal = null;
+    // Off the address again: coming back to this tab must not undo changes,
+    // and asking for the same trip twice must work twice.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final router = GoRouter.maybeOf(context);
+      if (router?.state.uri.path == '/m/create') router!.go('/m/create');
+    });
+  }
+
+  /// False when the list could not be read. Addresses can still be typed in.
+  Future<bool> _loadSaved() async {
     try {
       final saved = await industryRepository.listLocations();
       if (mounted) setState(() => _saved = saved);
+      return true;
     } catch (_) {
-      // Addresses can still be typed in.
+      return false;
     }
   }
 
-  Future<void> _useSaved(_Stop stop, String type) async {
+  Future<void> _useSaved(_Stop stop) async {
     // Read again: locations may have been edited on the profile screen.
-    await _loadSaved();
+    final read = await _loadSaved();
     if (!mounted) return;
-    final options = _saved.where((l) => l.type == type).toList();
+    final options = _saved.where((l) => l.type == stop.type).toList();
     if (options.isEmpty) {
-      return showMessage(context, 'You have no saved $type locations yet.');
+      return showF1Toast(
+        context,
+        read
+            ? 'You have no saved ${stop.type} locations yet.'
+            : 'Could not load your saved locations. Try again.',
+      );
     }
-    final picked = await pickLocation(context, options);
-    if (picked != null && mounted) setState(() => stop.fill(picked));
+    final picked = await pickOne(
+      context,
+      title: 'Saved ${stop.type} locations',
+      items: options,
+      name: (l) => l.label,
+      sub: (l) => '${l.address}, ${l.city} ${l.pincode}',
+      searchHint: 'Search name or city',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        stop.fill(picked);
+        _errors = {};
+      });
+    }
+  }
+
+  Future<void> _pickCity(_Stop stop) async {
+    final city = await pickOne(
+      context,
+      title: stop == _pickup ? 'Pickup city' : 'Delivery city',
+      items: kCities.keys.toList(),
+      name: (c) => c,
+      searchHint: 'Search city',
+      selected: stop.city,
+    );
+    if (city != null && mounted) {
+      setState(() {
+        stop.city = city;
+        _errors.remove('${stop.type} city');
+      });
+    }
+  }
+
+  Future<void> _findPlace(_Stop stop) async {
+    final p = await searchPlace(context);
+    if (p == null || !mounted) return;
+    setState(() {
+      stop.address.text = p.address;
+      stop.pincode.text = p.pincode;
+      stop.city = p.city;
+      _errors = {};
+    });
   }
 
   Future<void> _pickDate() async {
     final today = DateUtils.dateOnly(DateTime.now());
+    final earlier = _pickupDate;
     final date = await showDatePicker(
       context: context,
-      initialDate: _pickupDate ?? today,
+      // The form can stay open past midnight.
+      initialDate: earlier == null || earlier.isBefore(today) ? today : earlier,
       firstDate: today,
       lastDate: today.add(const Duration(days: 90)),
     );
-    if (date != null && mounted) setState(() => _pickupDate = date);
-  }
-
-  List<Map<String, dynamic>> _trucks() {
-    final trucks = kTruckCatalogue
-        .where((t) => t['cat'] == 'full_load')
-        .map(
-          (t) => {
-            'truck_type': t['id'],
-            'truck_label': t['name'],
-            'capacity_kg': t['cap_kg'],
-            'overweight': overweightReason(t, _weightKg),
-          },
-        )
-        .toList();
-    int rank(Map<String, dynamic> t) =>
-        (t['capacity_kg'] as int) >= _weightKg ? 0 : 1;
-    trucks.sort((a, b) {
-      final byFit = rank(a).compareTo(rank(b));
-      return byFit != 0
-          ? byFit
-          : (a['capacity_kg'] as int).compareTo(b['capacity_kg'] as int);
-    });
-    return trucks;
+    if (date != null && mounted) {
+      setState(() {
+        _pickupDate = date;
+        _dateText.text = formatDate(date);
+        _errors.remove('date');
+      });
+    }
   }
 
   void _setLoadType(String type) => setState(() {
     _loadType = type;
     if (type == 'part_load') _truckId = null;
+    _errors = {};
+    _refusal = null;
   });
 
-  String? _problem(int packages) {
-    if (_goods.text.trim().isEmpty) return 'Describe the goods.';
-    if (packages < 1 || packages > kMaxPackages) {
-      return 'Enter between 1 and $kMaxPackages packages.';
+  /// Redraws the bar at the bottom and takes the red off [field].
+  void _typed(String field) => setState(() {
+    _errors.remove(field);
+    _refusal = null;
+  });
+
+  // ── Checking and moving on ───────────────────────────────
+  Map<String, String> _problems(int step) {
+    switch (step) {
+      case 0:
+        final pickup = _pickup.problems();
+        final pickupCity = pickup.remove('city');
+        final today = DateUtils.dateOnly(DateTime.now());
+        return {
+          'pickup city': ?pickupCity,
+          'delivery city': ?_delivery.problems()['city'],
+          ...pickup,
+          if (_pickupDate == null)
+            'date': 'Choose a pickup date.'
+          else if (_pickupDate!.isBefore(today))
+            'date': 'The pickup date has passed. Choose a new one.',
+        };
+      case 1:
+        final units = int.tryParse(_units.text.trim()) ?? 0;
+        return {
+          if (_goods.text.trim().isEmpty) 'goods': 'Describe the goods.',
+          if (units < 1 || units > kMaxPackages)
+            'units': 'Enter between 1 and $kMaxPackages units.',
+          if (_weightKg <= 0)
+            'weight': 'Enter the total weight in kg.'
+          else if (partLoadOverweightReason(_weightKg) != null)
+            'weight': 'Too heavy for one truck.',
+        };
+      case 2:
+        return {if (_full && _truckId == null) 'truck': 'Choose a truck.'};
+      default:
+        final delivery = _delivery.problems();
+        final city = delivery.remove('city');
+        return {...delivery, 'delivery city': ?city};
     }
-    if (_weightKg <= 0) return 'Enter the total weight in kg.';
-    if (_loadType == 'full_load' && _truckId == null) {
-      return 'Select a truck type.';
-    }
-    final pickup = _pickup.problem('pickup');
-    if (pickup != null) return pickup;
-    if (_pickupDate == null) return 'Choose a pickup date.';
-    // The form can stay open past midnight.
-    if (_pickupDate!.isBefore(DateUtils.dateOnly(DateTime.now()))) {
-      return 'The pickup date has passed. Choose a new one.';
-    }
-    return _delivery.problem('delivery');
   }
 
-  bool _pricing = false;
+  void _goTo(int step) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _step = step;
+      _errors = {};
+      _refusal = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _back() {
+    if (_step > 0 && !_pricing) _goTo(_step - 1);
+  }
+
+  /// Shows what is wrong on [step] and goes there. True when all is well.
+  bool _passes(int step) {
+    final problems = _problems(step);
+    if (problems.isEmpty) return true;
+    if (step != _step) _goTo(step);
+    setState(() => _errors = problems);
+    _show(problems.keys.first);
+    return false;
+  }
+
+  /// Scrolls to a field after the next frame.
+  void _show(String field) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final at = _marks['$_step $field']?.currentContext;
+    if (at == null || !at.mounted) return;
+    Scrollable.ensureVisible(
+      at,
+      alignment: .2,
+      duration: F1Motion.of(at, F1Motion.page),
+      curve: F1Motion.curve,
+    );
+  });
+
+  Future<void> _next() async {
+    if (_pricing || !_passes(_step)) return;
+    if (_step == 3) return _seePrice();
+    final from = _step;
+    if (from == 2 && !await _checkLoadType()) return;
+    if (mounted && _step == from) _goTo(from + 1);
+  }
+
+  /// Warns when the weight suits the other booking type better.
+  /// Returns true to carry on with the current choice.
+  Future<bool> _checkLoadType() async {
+    final better = _weightKg < kFullLoadThresholdKg ? 'part_load' : 'full_load';
+    if (better == _loadType) return true;
+    String name(String t) => t == 'full_load' ? 'full truck' : 'part load';
+    final keep = await showF1Sheet<bool>(
+      Navigator.of(context, rootNavigator: true).context,
+      title: better == 'full_load'
+          ? 'Full truck may suit this better'
+          : 'Part load may suit this better',
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(
+            '${formatKg(_weightKg)} usually travels as ${name(better)}. '
+            'You have chosen ${name(_loadType)}.',
+            style: F1Text.body.copyWith(color: F1Colors.ink2),
+          ),
+          const SizedBox(height: 4),
+          F1Button(
+            'Switch to ${name(better)}',
+            onPressed: () => Navigator.pop(sheet, false),
+          ),
+          F1Button(
+            'Keep ${name(_loadType)}',
+            kind: F1ButtonKind.ghost,
+            onPressed: () => Navigator.pop(sheet, true),
+          ),
+        ],
+      ),
+    );
+    if (keep == false && mounted) _setLoadType(better);
+    return keep ?? false;
+  }
 
   Future<void> _seePrice() async {
-    final packages = int.tryParse(_packages.text.trim()) ?? 0;
-    final tooHeavy = _loadType == 'part_load'
-        ? partLoadOverweightReason(_weightKg)
-        : null;
-    final problem = _problem(packages) ?? tooHeavy;
-    setState(() {
-      _error = problem;
-      _tooHeavy = problem != null && problem == tooHeavy;
-    });
-    if (problem != null) return;
-
-    if (!await _checkLoadType() || !mounted) return;
-
-    final instructions = _instructions.text.trim();
+    // Every step again: the day may have changed since the first one.
+    for (var step = 0; step < 4; step++) {
+      if (!_passes(step)) return;
+    }
+    final notes = _notes.text.trim();
     // Built before the page opens: the form is cleared while it closes.
     final booking = {
       'goods_description': _goods.text.trim(),
-      'quantity': packages,
+      'quantity': int.parse(_units.text.trim()),
       'packaging_type': _packaging,
       'weight': _weightKg,
       'pickup_contact_name': _pickup.name.text.trim(),
@@ -239,7 +464,7 @@ class _MCreateTabState extends State<MCreateTab> {
       'pickup_state': kCities[_pickup.city]!.state,
       'pickup_pincode': _pickup.pincode.text.trim(),
       'pickup_date': _pickupDate!.toIso8601String(),
-      'pickup_instructions': instructions.isEmpty ? null : instructions,
+      'pickup_instructions': notes.isEmpty ? null : notes,
       'receiver_name': _delivery.name.text.trim(),
       'receiver_phone': _delivery.phone.text.trim(),
       'receiver_address': _delivery.address.text.trim(),
@@ -250,62 +475,59 @@ class _MCreateTabState extends State<MCreateTab> {
       'truck_type_required': _truckId,
     };
     final BookingQuote quote;
-    setState(() => _pricing = true);
+    setState(() {
+      _pricing = true;
+      _refusal = null;
+    });
     try {
       quote = await industryRepository.quoteBooking(booking);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = errorMessage(e);
+          _refusal = errorMessage(e);
           _tooHeavy =
               e is RepositoryException &&
               e.code == RepositoryException.overWeight;
         });
+        _show('refusal');
       }
       return;
     } finally {
       if (mounted) setState(() => _pricing = false);
     }
     if (!mounted) return;
-    final shipment = await Navigator.of(context, rootNavigator: true)
-        .push<ShipmentModel>(
-          MaterialPageRoute(
-            builder: (_) =>
-                MBookingReviewScreen(quote: quote, booking: booking),
-          ),
-        );
-    if (shipment == null) return; // Went back to edit.
-    await _saveStop(_pickup, 'pickup');
-    await _saveStop(_delivery, 'delivery');
-    if (!mounted) return;
+    final root = Navigator.of(context, rootNavigator: true);
+    final shipment = await root.push<ShipmentModel>(
+      MaterialPageRoute(
+        builder: (_) => MBookingReviewScreen(quote: quote, booking: booking),
+      ),
+    );
+    if (shipment == null || !mounted) return; // Went back to edit.
+    final toSave = [
+      for (final stop in [_pickup, _delivery])
+        if (stop.save) stop.toSave(),
+    ];
+    // Cleared and left at once: a filled form could be booked a second time
+    // while the locations are being saved.
     _reset();
     context.go('/m/confirm', extra: shipment);
-  }
-
-  Future<void> _saveStop(_Stop stop, String type) async {
-    if (!stop.save) return;
-    final location = SavedLocation(
-      id: newRequestKey(),
-      label: '${stop.name.text.trim()}, ${stop.city}',
-      type: type,
-      contactName: stop.name.text.trim(),
-      phone: stop.phone.text.trim(),
-      address: stop.address.text.trim(),
-      city: stop.city!,
-      pincode: stop.pincode.text.trim(),
-    );
-    try {
-      await industryRepository.saveLocation(location);
-    } catch (_) {
-      // The booking is made; only the shortcut for next time is missing.
-      if (mounted) {
-        showMessage(context, 'Booked, but the $type location was not saved.');
+    for (final location in toSave) {
+      try {
+        await industryRepository.saveLocation(location);
+      } catch (_) {
+        // The booking is made; only the shortcut for next time is missing.
+        if (root.mounted) {
+          showF1Toast(
+            root.context,
+            'Booked, but the ${location.type} location was not saved.',
+          );
+        }
       }
     }
   }
 
-  void _reset() => setState(() {
-    for (final c in [_goods, _packages, _weight, _instructions]) {
+  void _reset() {
+    for (final c in [_goods, _units, _weight, _notes, _dateText]) {
       c.clear();
     }
     _pickup.clear();
@@ -313,562 +535,620 @@ class _MCreateTabState extends State<MCreateTab> {
     _truckId = null;
     _pickupDate = null;
     _packaging = 'Box';
-    _error = null;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  });
+    _goTo(0);
+  }
 
-  /// Warns when the weight suits the other booking type better.
-  /// Returns true to carry on with the current choice.
-  Future<bool> _checkLoadType() async {
-    final better = _weightKg < kFullLoadThresholdKg ? 'part_load' : 'full_load';
-    if (better == _loadType) return true;
-    String name(String t) => t == 'full_load' ? 'Full Truck' : 'Part Load';
-    final keep = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('${name(better)} may suit this better'),
-        content: Text(
-          '${formatKg(_weightKg)} usually travels as '
-          '${name(better)}. You have chosen ${name(_loadType)}.',
+  // ── The page ─────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // With little room, the header scrolls away with the page.
+    final cramped = media.size.height < 640 || media.textScaler.scale(10) > 13;
+    final page = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        F1Space.gutter,
+        20,
+        F1Space.gutter,
+        32,
+      ),
+      child: _StepIn(
+        key: ValueKey(_step),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: switch (_step) {
+            0 => _route(),
+            1 => _load(),
+            2 => _truck(),
+            _ => _receiver(),
+          },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: Text('Switch to ${name(better)}'),
+      ),
+    );
+    return _PhoneBack(
+      onBack: _step == 0 ? null : _back,
+      child: Scaffold(
+        backgroundColor: F1Colors.background,
+        body: Column(
+          children: [
+            if (cramped)
+              Container(height: media.padding.top, color: F1Colors.navy)
+            else
+              _header(),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _scroll,
+                child: cramped
+                    ? Column(
+                        children: [
+                          MediaQuery.removePadding(
+                            context: context,
+                            removeTop: true,
+                            child: _header(),
+                          ),
+                          page,
+                        ],
+                      )
+                    : page,
+              ),
+            ),
+            _bar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header() => F1Header.bar(
+    title: 'New shipment',
+    subtitle: 'Step ${_step + 1} of 4 · ${_steps[_step]}',
+    child: Stack(
+      children: [
+        F1Road(stops: _steps, index: _step, onNavy: true),
+        // Steps already done can be tapped to go back to them.
+        Positioned.fill(
+          left: 16,
+          right: 16,
+          child: Row(
+            children: [
+              for (final (i, name) in _steps.indexed)
+                Expanded(
+                  child: i < _step
+                      ? Semantics(
+                          button: true,
+                          label: 'Back to $name',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _pricing ? null : () => _goTo(i),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: Text('Keep ${name(_loadType)}'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _bar() {
+    final from = _pickup.city, to = _delivery.city;
+    final units = int.tryParse(_units.text.trim());
+    final truck = kTruckCatalogue.where((t) => t['id'] == _truckId).firstOrNull;
+    final weight = _weightKg > 0 ? formatKg(_weightKg) : null;
+    final load = [
+      ?weight,
+      if (units != null) '$units ${units == 1 ? 'unit' : 'units'}',
+    ].join(' · ');
+    final (title, sub) = switch (_step) {
+      0 => (
+        from == null && to == null
+            ? 'Your route'
+            : '${from ?? '…'} → ${to ?? '…'}',
+        'Pickup and delivery',
+      ),
+      1 => (
+        _goods.text.trim().isEmpty ? 'Your goods' : _goods.text.trim(),
+        load.isEmpty ? 'Weight and units' : load,
+      ),
+      _ when !_full => ('Part load', load),
+      _ when truck == null => ('Full truck', 'Choose a truck'),
+      _ => (
+        _truckName(truck).join(', '),
+        '$weight · '
+            '${(_weightKg / (truck['cap_kg'] as int) * 100).round()}% full',
+      ),
+    };
+    return F1ActionBar(
+      title: title,
+      sub: sub,
+      onBack: _step == 0 ? null : _back,
+      // The tab bar sits underneath.
+      safeBottom: false,
+      action: F1Button.go(
+        _step == 3 ? 'Review' : 'Next',
+        expand: false,
+        loading: _pricing,
+        onPressed: _next,
+      ),
+    );
+  }
+
+  /// `Open · 17ft` in the catalogue is `Open truck` and `17 ft` here.
+  static List<String> _truckName(Map<String, dynamic> truck) {
+    final [name, ...size] = (truck['name'] as String).split(' · ');
+    return [
+      name == 'Open' ? 'Open truck' : name,
+      for (final s in size) s.replaceFirst('ft', ' ft'),
+    ];
+  }
+
+  // ── Pieces the steps share ───────────────────────────────
+  Widget _ask(String question) => Padding(
+    padding: const EdgeInsets.only(bottom: F1Space.s32),
+    child: Semantics(header: true, child: Text(question, style: F1Text.ask)),
+  );
+
+  Widget _mark(String field, Widget child) => KeyedSubtree(
+    key: _marks.putIfAbsent('$_step $field', GlobalKey.new),
+    child: child,
+  );
+
+  Widget _field(
+    String field,
+    String label,
+    TextEditingController controller, {
+    String? placeholder,
+    String? hint,
+    String? prefix,
+    String? unit,
+    TextInputType? keyboard,
+    List<TextInputFormatter>? only,
+    int? maxLength,
+    bool last = false,
+    VoidCallback? onTap,
+    VoidCallback? onChanged,
+  }) => _mark(
+    field,
+    F1Field(
+      label: label,
+      controller: controller,
+      placeholder: placeholder,
+      hint: hint,
+      error: _errors[field],
+      prefix: prefix,
+      unit: unit,
+      keyboardType: keyboard,
+      inputFormatters: only,
+      maxLength: maxLength,
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      readOnly: onTap != null,
+      onTap: onTap,
+      trailing: onTap == null
+          ? null
+          : const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: F1Icon(F1Icons.chevron, size: 18, color: F1Colors.ink3),
+            ),
+      onChanged: (_) {
+        onChanged?.call();
+        _typed(field);
+      },
+    ),
+  );
+
+  Widget _useSavedRow(_Stop stop, F1Icons icon, String title) {
+    final count = _saved.where((l) => l.type == stop.type).length;
+    return FillFromRow(
+      icon: icon,
+      title: title,
+      sub: count == 0
+          ? 'Fills name and address'
+          : '$count saved. Fills name and address',
+      onTap: () => _useSaved(stop),
+    );
+  }
+
+  Widget _findAddress(_Stop stop) => F1Button(
+    'Find address on Google Maps',
+    kind: F1ButtonKind.soft,
+    small: true,
+    leading: const F1Icon(F1Icons.search, size: 20, color: F1Colors.navy),
+    onPressed: () => _findPlace(stop),
+  );
+
+  Widget _address(_Stop stop, String label) =>
+      _field('address', label, stop.address, placeholder: 'Plot 23, Sector 5');
+
+  Widget _pincode(_Stop stop) => _field(
+    'pincode',
+    'PIN code',
+    stop.pincode,
+    placeholder: '110001',
+    keyboard: TextInputType.number,
+    only: [FilteringTextInputFormatter.digitsOnly],
+    maxLength: 6,
+  );
+
+  Widget _name(_Stop stop, String label) =>
+      _field('name', label, stop.name, placeholder: 'Full name');
+
+  Widget _phone(_Stop stop, {bool last = false}) => _field(
+    'phone',
+    'Phone',
+    stop.phone,
+    prefix: '+91',
+    placeholder: '10-digit number',
+    keyboard: TextInputType.phone,
+    only: const [PhoneFormatter()],
+    last: last,
+  );
+
+  Widget _saveCheck(_Stop stop, String label) => F1Check(
+    label: label,
+    value: stop.save,
+    onChanged: (v) => setState(() => stop.save = v),
+  );
+
+  static const _gap = SizedBox(height: 16);
+
+  // ── Step 1: Route ────────────────────────────────────────
+  List<Widget> _route() {
+    final wrong = _errors['pickup city'] ?? _errors['delivery city'];
+    return [
+      _ask('Where is it going?'),
+      _useSavedRow(_pickup, F1Icons.bookmark, 'Use a saved pickup location'),
+      const SizedBox(height: F1Space.s32),
+      _mark(
+        _errors.containsKey('pickup city') ? 'pickup city' : 'delivery city',
+        F1RouteField(
+          from: _pickup.cityText,
+          to: _delivery.cityText,
+          fromLabel: 'Pickup city',
+          toLabel: 'Delivery city',
+          fromPlaceholder: 'Choose pickup city',
+          toPlaceholder: 'Choose delivery city',
+          onTapFrom: () => _pickCity(_pickup),
+          onTapTo: () => _pickCity(_delivery),
+          error: wrong != null,
+        ),
+      ),
+      if (wrong != null) _Wrong(wrong),
+      const SizedBox(height: F1Space.s32),
+      const F1ListHead('Pickup details'),
+      _findAddress(_pickup),
+      _gap,
+      _address(_pickup, 'Pickup address'),
+      _gap,
+      _pincode(_pickup),
+      _gap,
+      _name(_pickup, 'Contact name'),
+      _gap,
+      _phone(_pickup),
+      _gap,
+      _field(
+        'date',
+        'Pickup date',
+        _dateText,
+        placeholder: 'Choose a date',
+        onTap: _pickDate,
+      ),
+      _gap,
+      _field(
+        'notes',
+        'Loading gate and notes (optional)',
+        _notes,
+        placeholder: 'Gate number, loading hours',
+        last: true,
+      ),
+      _gap,
+      _saveCheck(_pickup, 'Save this pickup location'),
+    ];
+  }
+
+  // ── Step 2: Load ─────────────────────────────────────────
+  List<Widget> _load() {
+    final tooHeavy = partLoadOverweightReason(_weightKg);
+    return [
+      _ask('What are you sending?'),
+      _field(
+        'goods',
+        'Goods',
+        _goods,
+        placeholder: 'e.g. Electronic components',
+      ),
+      _gap,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Expanded(
+            child: _field(
+              'units',
+              'Units',
+              _units,
+              placeholder: '0',
+              keyboard: TextInputType.number,
+              only: [FilteringTextInputFormatter.digitsOnly],
+            ),
+          ),
+          Expanded(
+            child: _field(
+              'weight',
+              'Total weight',
+              _weight,
+              placeholder: '0',
+              unit: 'kg',
+              keyboard: const TextInputType.numberWithOptions(decimal: true),
+              only: [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
+              last: true,
+              // Another weight may not fit the truck that was chosen.
+              onChanged: () => _truckId = null,
+            ),
           ),
         ],
       ),
-    );
-    if (keep == false && mounted) _setLoadType(better);
-    return keep ?? false;
+      if (tooHeavy != null) ...[
+        _gap,
+        F1Notice(
+          title: 'Too heavy for one truck',
+          body: tooHeavy,
+          kind: F1NoticeKind.error,
+        ),
+        const WeightRuleLink(),
+      ],
+      const SizedBox(height: 20),
+      Text('Packaging', style: F1Text.label),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final p in const ['Box', 'Pallet', 'Bag', 'Drum', 'Other'])
+            F1ChoicePill(
+              label: p,
+              selected: p == _packaging,
+              onTap: () => setState(() => _packaging = p),
+            ),
+        ],
+      ),
+    ];
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: Fleet1AppBar(
-      title: 'New Booking',
-      onBack: () => context.go('/m/home'),
+  // ── Step 3: Truck ────────────────────────────────────────
+  List<Widget> _truck() {
+    final kg = _weightKg;
+    final partBest = kg < kFullLoadThresholdKg;
+    final apart = formatKg((kg - kFullLoadThresholdKg).abs());
+    final limit = formatKg(kFullLoadThresholdKg);
+    final fill = (kg / kFullLoadThresholdKg).clamp(0.0, 1.0);
+    String verdict({required bool best, required String otherwise}) => best
+        ? 'Best fit'
+        : _bothWork(kg)
+        ? 'Also works'
+        : otherwise;
+    return [
+      _ask('How should it travel?'),
+      F1TruckCard(
+        picture: const F1Rig(width: 80, partLoad: true),
+        title: 'Part load',
+        sub: 'Share a truck with other goods',
+        fits: partBest ? true : null,
+        fill: fill,
+        verdict: verdict(best: partBest, otherwise: '$apart above'),
+        detail: 'Up to $limit',
+        selected: !_full,
+        onTap: () => _setLoadType('part_load'),
+      ),
+      const SizedBox(height: 12),
+      F1TruckCard(
+        picture: const F1Rig(width: 80),
+        title: 'Full truck',
+        sub: 'The whole truck, only your goods',
+        fits: partBest ? null : true,
+        fill: fill,
+        verdict: verdict(best: !partBest, otherwise: '$apart short'),
+        detail: 'From $limit',
+        selected: _full,
+        onTap: () => _setLoadType('full_load'),
+      ),
+      if (_bothWork(kg)) ...[
+        const SizedBox(height: 12),
+        Text(
+          'Both work for ${formatKg(kg)}. Part load can cost less. A full '
+          'truck is only yours and can be faster.',
+          style: F1Text.sub,
+        ),
+      ],
+      if (_full) ..._truckList(kg),
+    ];
+  }
+
+  List<Widget> _truckList(double kg) {
+    final trucks = [
+      for (final t in kTruckCatalogue)
+        if (t['cat'] == 'full_load')
+          (
+            truck: t,
+            load: TruckLoadStatus(capacityKg: t['cap_kg'] as int, weightKg: kg),
+          ),
+    ];
+    // Trucks that can take it first, the smallest at the top.
+    trucks.sort((a, b) {
+      if (a.load.isOver != b.load.isOver) return a.load.isOver ? 1 : -1;
+      return a.load.capacityKg.compareTo(b.load.capacityKg);
+    });
+    return [
+      const SizedBox(height: F1Space.s32),
+      _mark('truck', const F1ListHead('Choose a truck')),
+      if (_errors['truck'] case final wrong?) ...[
+        _Wrong(wrong),
+        const SizedBox(height: 12),
+      ],
+      if (trucks.any((t) => t.load.isOver)) ...[
+        Text(
+          'Red trucks are too small for this weight. Tap one to see why.',
+          style: F1Text.sub,
+        ),
+        const SizedBox(height: 12),
+      ],
+      for (final (i, (:truck, :load)) in trucks.indexed) ...[
+        if (i > 0) const SizedBox(height: 12),
+        _truckCard(truck, load, best: i == 0 && !load.isOver),
+      ],
+    ];
+  }
+
+  Widget _truckCard(
+    Map<String, dynamic> truck,
+    TruckLoadStatus load, {
+    required bool best,
+  }) {
+    final id = truck['id'] as String;
+    final [name, ...size] = _truckName(truck);
+    final apart = formatKg((load.capacityKg - load.loadKg).abs());
+    final card = F1TruckCard(
+      picture: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Image.asset(
+          truckImage(id),
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const F1Rig(width: 80),
+        ),
+      ),
+      title: name,
+      tag: best ? 'Best fit' : null,
+      sub: [...size, 'carries about ${formatKg(load.capacityKg)}'].join(' · '),
+      fits: !load.isOver,
+      fill: load.loadKg / load.capacityKg,
+      verdict: load.isOver ? 'Over limit' : 'Under limit',
+      detail: load.isOver ? '$apart over' : '$apart spare',
+      selected: id == _truckId,
+      onTap: () => setState(() {
+        _truckId = id;
+        _errors.remove('truck');
+      }),
+    );
+    if (!load.isOver) return card;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.heavyImpact();
+        showOverweight(context, overweightReason(truck, _weightKg)!);
+      },
+      child: card,
+    );
+  }
+
+  // ── Step 4: Receiver ─────────────────────────────────────
+  List<Widget> _receiver() => [
+    _ask('Who receives it?'),
+    _useSavedRow(_delivery, F1Icons.profile, 'Use a saved receiver'),
+    _gap,
+    _name(_delivery, 'Name'),
+    _gap,
+    _phone(_delivery),
+    const SizedBox(height: 20),
+    _findAddress(_delivery),
+    _gap,
+    _address(_delivery, 'Delivery address'),
+    _gap,
+    _field(
+      'delivery city',
+      'Delivery city',
+      _delivery.cityText,
+      placeholder: 'Choose delivery city',
+      onTap: () => _pickCity(_delivery),
     ),
-    body: SingleChildScrollView(
-      controller: _scroll,
-      padding: const EdgeInsets.all(20),
-      child: Column(
+    _gap,
+    _pincode(_delivery),
+    _gap,
+    _saveCheck(_delivery, 'Save this receiver'),
+    if (_refusal != null) ...[
+      _gap,
+      _mark(
+        'refusal',
+        F1Notice(
+          title: 'We could not get a price',
+          body: _refusal,
+          kind: F1NoticeKind.error,
+        ),
+      ),
+      if (_tooHeavy) const WeightRuleLink(),
+    ],
+  ];
+}
+
+/// A problem with a choice, in the same look as under a text field.
+class _Wrong extends StatelessWidget {
+  const _Wrong(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Semantics(
+      liveRegion: true,
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'part_load', label: Text('Part Load')),
-                ButtonSegment(value: 'full_load', label: Text('Full Truck')),
-              ],
-              selected: {_loadType},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => _setLoadType(s.first),
-            ),
+          const F1Icon(F1Icons.alert, size: 18, color: F1Colors.red),
+          Expanded(
+            child: Text(text, style: F1Text.sub.copyWith(color: F1Colors.red)),
           ),
-          const SizedBox(height: 12),
-          _WeightModeHint(weightKg: _weightKg, loadType: _loadType),
-          const SizedBox(height: 12),
-          _ModeBanner(loadType: _loadType),
-
-          const SizedBox(height: 24),
-          const SectionLabel('Goods'),
-          Fleet1TextField(
-            label: 'Goods Description *',
-            hint: 'e.g. Electronic components',
-            controller: _goods,
-            prefixIcon: Icons.inventory_2_outlined,
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Fleet1TextField(
-                  label: 'Packages *',
-                  hint: '10',
-                  controller: _packages,
-                  keyboardType: TextInputType.number,
-                  prefixIcon: Icons.numbers_rounded,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Fleet1TextField(
-                  label: 'Total weight (kg) *',
-                  hint: '500',
-                  controller: _weight,
-                  keyboardType: TextInputType.number,
-                  prefixIcon: Icons.scale_outlined,
-                  onChanged: (_) => setState(() => _truckId = null),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          AppDropdown(
-            label: 'Packaging *',
-            value: _packaging,
-            options: const ['Box', 'Pallet', 'Bag', 'Drum', 'Other'],
-            icon: Icons.widgets_outlined,
-            onChanged: (v) => setState(() => _packaging = v!),
-          ),
-
-          if (_loadType == 'full_load') ...[
-            const SizedBox(height: 24),
-            const SectionLabel('Vehicle *'),
-            if (_weightKg <= 0)
-              const Notice('Enter the weight above to see suitable trucks.')
-            else
-              _TruckGrid(
-                trucks: _trucks(),
-                weightKg: _weightKg,
-                selectedId: _truckId,
-                onSelect: (id) => setState(() => _truckId = id),
-              ),
-          ],
-
-          const SizedBox(height: 28),
-          ..._stopFields(_pickup, 'pickup', 'Pickup'),
-          const SizedBox(height: 14),
-          ActionTile(
-            icon: Icons.calendar_today_outlined,
-            title: _pickupDate == null
-                ? 'Choose pickup date *'
-                : 'Pickup on ${formatDate(_pickupDate!)}',
-            onTap: _pickDate,
-          ),
-          const SizedBox(height: 14),
-          Fleet1TextField(
-            label: 'Pickup instructions',
-            hint: 'Gate number, loading hours...',
-            controller: _instructions,
-            prefixIcon: Icons.notes_rounded,
-          ),
-
-          const SizedBox(height: 28),
-          ..._stopFields(_delivery, 'delivery', 'Delivery'),
-
-          if (_error != null) ...[
-            const SizedBox(height: 16),
-            Notice(
-              _error!,
-              kind: NoticeKind.error,
-              action: _tooHeavy ? const WeightRuleLink() : null,
-            ),
-          ],
-          const SizedBox(height: 28),
-          PrimaryButton(
-            label: 'See Price',
-            loading: _pricing,
-            onTap: _seePrice,
-            icon: Icons.currency_rupee_rounded,
-          ),
-          const SizedBox(height: 32),
         ],
       ),
     ),
   );
-
-  List<Widget> _stopFields(_Stop stop, String type, String title) => [
-    SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SectionLabel(title, gap: 0),
-          TextButton.icon(
-            onPressed: () => _useSaved(stop, type),
-            icon: const Icon(Icons.bookmark_outline_rounded, size: 16),
-            label: Text('Use saved $type'),
-          ),
-        ],
-      ),
-    ),
-    Fleet1TextField(
-      label: '$title contact name *',
-      hint: 'Full name',
-      controller: stop.name,
-      prefixIcon: Icons.person_outline_rounded,
-    ),
-    const SizedBox(height: 14),
-    Fleet1TextField(
-      label: '$title phone *',
-      hint: '10-digit number',
-      controller: stop.phone,
-      keyboardType: TextInputType.phone,
-      maxLength: 10,
-      prefixIcon: Icons.phone_outlined,
-    ),
-    const SizedBox(height: 14),
-    PlaceSearchButton(
-      onPicked: (p) => setState(() {
-        stop.address.text = p.address;
-        stop.pincode.text = p.pincode;
-        stop.city = kCities.containsKey(p.city) ? p.city : null;
-      }),
-    ),
-    Fleet1TextField(
-      label: '$title address *',
-      hint: 'Plot 23, Sector 5',
-      controller: stop.address,
-      prefixIcon: Icons.home_outlined,
-    ),
-    const SizedBox(height: 14),
-    AppDropdown.city(
-      label: '$title city *',
-      value: stop.city,
-      onChanged: (v) => setState(() => stop.city = v),
-    ),
-    const SizedBox(height: 14),
-    Fleet1TextField(
-      label: '$title PIN code *',
-      hint: '110001',
-      controller: stop.pincode,
-      keyboardType: TextInputType.number,
-      maxLength: 6,
-      prefixIcon: Icons.pin_drop_outlined,
-    ),
-    CheckboxListTile(
-      value: stop.save,
-      onChanged: (v) => setState(() => stop.save = v ?? false),
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      dense: true,
-      title: Text('Save this $type location'),
-    ),
-  ];
 }
 
-class _WeightModeHint extends StatelessWidget {
-  final double weightKg;
-  final String? loadType;
-
-  const _WeightModeHint({required this.weightKg, required this.loadType});
+/// Takes the phone's own back button while [onBack] is given.
+class _PhoneBack extends StatelessWidget {
+  const _PhoneBack({required this.onBack, required this.child});
+  final VoidCallback? onBack;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (weightKg <= 0) return const SizedBox.shrink();
-
-    final inBoundary = weightKg >= 4000 && weightKg <= 6000;
-    final recommended = weightKg < kFullLoadThresholdKg
-        ? 'part_load'
-        : 'full_load';
-    final isFull = recommended == 'full_load';
-    final color = isFull ? AppColors.primaryAmber : AppColors.primaryNavy;
-    final title = inBoundary
-        ? 'Both booking modes work for ${formatKg(weightKg)}'
-        : isFull
-        ? 'Full truck recommended'
-        : 'Part load recommended';
-    final body = inBoundary
-        ? 'Part load can save cost; full truck gives dedicated space and faster movement.'
-        : isFull
-        ? 'This weight is better handled by a dedicated truck.'
-        : 'This weight fits comfortably in shared truck space.';
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.24)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  isFull
-                      ? Icons.local_shipping_rounded
-                      : Icons.inventory_2_outlined,
-                  color: color,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: GoogleFonts.inter(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              body,
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-                height: 1.35,
-              ),
-            ),
-          ],
-        ),
-      ),
+    // [PopScope] tells the phone that there is something to go back to, but
+    // the router never asks it on the first page of a tab.
+    final page = PopScope(
+      canPop: onBack == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) onBack?.call();
+      },
+      child: child,
+    );
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        final here = GoRouter.of(context).state.uri.path == '/m/create';
+        // A sheet or the review page on top goes first.
+        final covered = Navigator.of(context, rootNavigator: true).canPop();
+        if (onBack == null || !here || covered) return false;
+        onBack!();
+        return true;
+      },
+      child: page,
     );
   }
 }
 
-class _ModeBanner extends StatelessWidget {
-  final String loadType;
-  const _ModeBanner({required this.loadType});
+/// Slides a step in when it opens.
+class _StepIn extends StatelessWidget {
+  const _StepIn({super.key, required this.child});
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final isFull = loadType == 'full_load';
-    final color = isFull ? AppColors.primaryAmber : AppColors.primaryNavy;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isFull ? AppColors.amberLight : AppColors.navyLight,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.26)),
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+    tween: Tween(begin: 0.0, end: 1.0),
+    duration: F1Motion.of(context, F1Motion.page),
+    curve: F1Motion.curve,
+    builder: (_, value, child) => Opacity(
+      opacity: value.clamp(0, 1),
+      child: Transform.translate(
+        offset: Offset(24 * (1 - value), 0),
+        child: child,
       ),
-      child: Row(
-        children: [
-          Icon(
-            isFull ? Icons.local_shipping_rounded : Icons.inventory_2_outlined,
-            color: color,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isFull ? 'Full Truck Booking' : 'Partial Load Booking',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  isFull
-                      ? 'Dedicated truck booked exclusively for heavy or time-sensitive cargo.'
-                      : 'Shared truck space for boxes, bags, and smaller quantities.',
-                  style: GoogleFonts.inter(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TruckGrid extends StatelessWidget {
-  final List<Map<String, dynamic>> trucks;
-  final double weightKg;
-  final String? selectedId;
-  final ValueChanged<String> onSelect;
-  const _TruckGrid({
-    required this.trucks,
-    required this.weightKg,
-    required this.selectedId,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (trucks.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.search_off_rounded,
-              color: AppColors.textMuted,
-              size: 28,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                'No trucks found for ${formatKg(weightKg)}',
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final hasOverloaded = trucks.any(
-      (t) => TruckLoadStatus(
-        capacityKg: t['capacity_kg'] as int? ?? 0,
-        weightKg: weightKg,
-      ).isOver,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${trucks.length} truck types available for ${formatKg(weightKg)}',
-          style: GoogleFonts.inter(fontSize: 11, color: AppColors.textMuted),
-        ),
-        if (hasOverloaded) ...[
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.redLight,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.redBorder),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.warning_rounded,
-                  color: AppColors.secondaryRed,
-                  size: 14,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Red trucks are too small for this weight and cannot be selected. Tap one to see why.',
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      color: AppColors.secondaryRed,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        EvenGrid(
-          minWidth: 125,
-          gap: 10,
-          children: List.generate(trucks.length, (i) {
-            final t = trucks[i];
-            final type = t['truck_type'] as String? ?? '';
-            final label = t['truck_label'] as String? ?? type;
-            final capKg = t['capacity_kg'] as int? ?? 0;
-            final reason = t['overweight'] as String?;
-            final isSelected = selectedId == type;
-            final load = TruckLoadStatus(capacityKg: capKg, weightKg: weightKg);
-            final img = truckImage(type);
-
-            return GestureDetector(
-              onTap: reason != null
-                  ? () {
-                      HapticFeedback.heavyImpact();
-                      showOverweight(context, reason);
-                    }
-                  : () => onSelect(type),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: !load.hasCapacity
-                      ? AppColors.white
-                      : load.isOver
-                      ? AppColors.redLight
-                      : AppColors.greenLight,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.primaryAmber
-                        : !load.hasCapacity
-                        ? AppColors.border
-                        : load.isOver
-                        ? AppColors.redBorder
-                        : AppColors.greenBorder,
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    if (isSelected)
-                      Align(
-                        alignment: Alignment.topRight,
-                        child: Container(
-                          width: 18,
-                          height: 18,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primaryAmber,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.check_rounded,
-                            color: Colors.white,
-                            size: 12,
-                          ),
-                        ),
-                      )
-                    else
-                      const SizedBox(height: 18),
-                    SizedBox(
-                      height: 58,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: TruckAssetImage(
-                          asset: img,
-                          scale: 1.38,
-                          fallbackSize: 38,
-                          fallbackColor: AppColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.inter(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    if (load.hasCapacity)
-                      Text(
-                        'Up to about ${formatKg(capKg)}',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.inter(
-                          fontSize: 9,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    const SizedBox(height: 3),
-                    TruckLoadBadge(status: load),
-                  ],
-                ),
-              ),
-            );
-          }),
-        ),
-      ],
-    );
-  }
+    ),
+    child: child,
+  );
 }

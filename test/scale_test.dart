@@ -208,7 +208,7 @@ void main() {
         home: MBookingReviewScreen(booking: booking, quote: quote),
       ),
     );
-    final confirm = find.textContaining('Confirm Booking');
+    final confirm = find.textContaining('Confirm booking');
     await tester.tap(confirm);
     await tester.tap(confirm, warnIfMissed: false);
     await settle(tester);

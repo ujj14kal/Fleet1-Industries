@@ -103,6 +103,8 @@ final appRouter = GoRouter(
                   : '/m/home',
               builder: (_, state) => MCreateTab(
                 initialLoadType: state.uri.queryParameters['type'],
+                initialFrom: state.uri.queryParameters['from'],
+                initialTo: state.uri.queryParameters['to'],
               ),
             ),
           ],
