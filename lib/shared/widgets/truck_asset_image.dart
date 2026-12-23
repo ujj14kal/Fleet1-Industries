@@ -1,42 +1,20 @@
-import 'dart:math' as math;
+import 'package:flutter/widgets.dart';
 
-import 'package:flutter/material.dart';
+import '../../design/design.dart';
 
-import '../../core/constants/app_colors.dart';
-
+/// A truck photo from the catalogue, or the drawn truck when it is missing.
 class TruckAssetImage extends StatelessWidget {
+  const TruckAssetImage({super.key, required this.asset});
   final String asset;
-  final double scale;
-  final double fallbackSize;
-  final Color fallbackColor;
-
-  const TruckAssetImage({
-    super.key,
-    required this.asset,
-    this.scale = 1.18,
-    this.fallbackSize = 42,
-    this.fallbackColor = AppColors.textMuted,
-  });
 
   @override
-  Widget build(BuildContext context) {
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.identity()
-        ..setEntry(3, 2, 0.0012)
-        ..rotateY(-0.16)
-        ..rotateZ(-math.pi / 90)
-        ..scale(scale),
-      child: Image.asset(
-        asset,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        errorBuilder: (_, __, ___) => Icon(
-          Icons.local_shipping_rounded,
-          color: fallbackColor,
-          size: fallbackSize,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(4),
+    child: Image.asset(
+      asset,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, _, _) => const F1Rig(width: 80),
+    ),
+  );
 }

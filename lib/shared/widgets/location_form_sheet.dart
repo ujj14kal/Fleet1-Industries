@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 
-import '../../core/constants/app_colors.dart';
 import '../../core/models/industry_models.dart';
 import '../../core/repositories/industry_repository.dart';
 import '../../core/repositories/request_key.dart';
+import '../../design/design.dart';
 import '../constants/cities.dart';
-import 'custom_text_field.dart';
-import 'industry_widgets.dart';
-import 'list_tools.dart';
+import 'pick_one.dart';
 import 'place_search.dart';
-import 'primary_button.dart';
 
 /// Checks the contact and address fields shared by bookings and saved
 /// locations. Returns the first problem, or null.
@@ -40,12 +37,9 @@ Future<bool> showLocationForm(
   required String type,
   SavedLocation? existing,
 }) async =>
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.background,
+    await showF1Sheet<bool>(
+      Navigator.of(context, rootNavigator: true).context,
+      title: '${existing == null ? 'Add' : 'Edit'} $type location',
       builder: (_) => _LocationForm(type: type, existing: existing),
     ) ??
     false;
@@ -53,83 +47,16 @@ Future<bool> showLocationForm(
 /// Lets the user pick one of their saved locations.
 Future<SavedLocation?> pickLocation(
   BuildContext context,
-  List<SavedLocation> locations,
-) => showModalBottomSheet<SavedLocation>(
-  context: context,
-  useRootNavigator: true,
-  isScrollControlled: true,
-  useSafeArea: true,
-  backgroundColor: AppColors.background,
-  builder: (_) => _LocationPicker(locations),
+  List<SavedLocation> locations, {
+  String title = 'Saved locations',
+}) => pickOne(
+  context,
+  title: title,
+  items: locations,
+  name: (l) => l.label,
+  sub: (l) => '${l.address}, ${l.city} ${l.pincode}',
+  searchHint: 'Search name or city',
 );
-
-class _LocationPicker extends StatefulWidget {
-  final List<SavedLocation> locations;
-  const _LocationPicker(this.locations);
-  @override
-  State<_LocationPicker> createState() => _LocationPickerState();
-}
-
-class _LocationPickerState extends State<_LocationPicker> {
-  final _search = TextEditingController();
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final found = [
-      for (final l in widget.locations)
-        if (matchesSearch(_search.text, [
-          l.label,
-          l.address,
-          l.city,
-          l.pincode,
-        ]))
-          l,
-    ];
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: ListView.builder(
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(20),
-        itemCount: found.length + 1,
-        itemBuilder: (context, i) {
-          if (i > 0) {
-            final l = found[i - 1];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ActionTile(
-                icon: Icons.location_on_outlined,
-                title: l.label,
-                subtitle: '${l.address}, ${l.city} ${l.pincode}',
-                onTap: () => Navigator.pop(context, l),
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionLabel('Saved locations'),
-              if (widget.locations.length > 5) ...[
-                SearchBox(
-                  hint: 'Search name or city',
-                  controller: _search,
-                  onSearch: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (found.isEmpty) const Text('No location matches.'),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
 
 class _LocationForm extends StatefulWidget {
   final String type;
@@ -145,6 +72,7 @@ class _LocationFormState extends State<_LocationForm> {
   late final _phone = TextEditingController(text: widget.existing?.phone);
   late final _address = TextEditingController(text: widget.existing?.address);
   late final _pincode = TextEditingController(text: widget.existing?.pincode);
+  late final _cityText = TextEditingController(text: widget.existing?.city);
   late String? _city = widget.existing?.city;
   String? _error;
   bool _saving = false;
@@ -154,13 +82,14 @@ class _LocationFormState extends State<_LocationForm> {
 
   @override
   void dispose() {
-    for (final c in [_label, _name, _phone, _address, _pincode]) {
+    for (final c in [_label, _name, _phone, _address, _pincode, _cityText]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final problem = _label.text.trim().isEmpty
         ? 'Give this location a name.'
         : addressProblem(
@@ -200,75 +129,82 @@ class _LocationFormState extends State<_LocationForm> {
     }
   }
 
+  Future<void> _pickCity() async {
+    final city = await pickOne(
+      context,
+      title: 'City',
+      items: kCities.keys.toList(),
+      name: (c) => c,
+      searchHint: 'Search city',
+      selected: _city,
+    );
+    if (city != null && mounted) _setCity(city);
+  }
+
+  void _setCity(String? city) => setState(() {
+    _city = city;
+    _cityText.text = city ?? '';
+  });
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      24,
-      20,
-      24 + MediaQuery.viewInsetsOf(context).bottom,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '${widget.existing == null ? 'Add' : 'Edit'} ${widget.type} location',
-          style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 16,
+    children: [
+      F1Field(
+        label: 'Location name',
+        placeholder: 'Main warehouse',
+        controller: _label,
+        textInputAction: TextInputAction.next,
+      ),
+      F1Field(
+        label: 'Contact name',
+        placeholder: 'Full name',
+        controller: _name,
+        textInputAction: TextInputAction.next,
+      ),
+      F1Field(
+        label: 'Phone',
+        placeholder: '10-digit number',
+        prefix: '+91',
+        controller: _phone,
+        keyboardType: TextInputType.phone,
+        inputFormatters: const [PhoneFormatter()],
+        textInputAction: TextInputAction.next,
+      ),
+      PlaceSearchButton(
+        onPicked: (p) {
+          _address.text = p.address;
+          _pincode.text = p.pincode;
+          _setCity(kCities.containsKey(p.city) ? p.city : null);
+        },
+      ),
+      F1Field(
+        label: 'Address',
+        placeholder: 'Plot 23, Sector 5',
+        controller: _address,
+      ),
+      F1Field(
+        label: 'City',
+        placeholder: 'Choose a city',
+        controller: _cityText,
+        readOnly: true,
+        onTap: _pickCity,
+        trailing: const Padding(
+          padding: EdgeInsets.only(right: 16),
+          child: F1Icon(F1Icons.chevron, size: 18, color: F1Colors.ink3),
         ),
-        const SizedBox(height: 18),
-        Fleet1TextField(
-          label: 'Location name *',
-          hint: 'Main warehouse',
-          controller: _label,
-        ),
-        const SizedBox(height: 14),
-        Fleet1TextField(
-          label: 'Contact name *',
-          hint: 'Full name',
-          controller: _name,
-        ),
-        const SizedBox(height: 14),
-        Fleet1TextField(
-          label: 'Phone *',
-          hint: '10-digit number',
-          controller: _phone,
-          keyboardType: TextInputType.phone,
-          maxLength: 10,
-        ),
-        const SizedBox(height: 14),
-        PlaceSearchButton(
-          onPicked: (p) => setState(() {
-            _address.text = p.address;
-            _pincode.text = p.pincode;
-            _city = kCities.containsKey(p.city) ? p.city : null;
-          }),
-        ),
-        Fleet1TextField(
-          label: 'Address *',
-          hint: 'Plot 23, Sector 5',
-          controller: _address,
-        ),
-        const SizedBox(height: 14),
-        AppDropdown.city(
-          label: 'City *',
-          value: _city,
-          onChanged: (v) => setState(() => _city = v),
-        ),
-        const SizedBox(height: 14),
-        Fleet1TextField(
-          label: 'PIN code *',
-          hint: '110001',
-          controller: _pincode,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 14),
-          Notice(_error!, kind: NoticeKind.error),
-        ],
-        const SizedBox(height: 20),
-        PrimaryButton(label: 'Save Location', loading: _saving, onTap: _save),
-      ],
-    ),
+      ),
+      F1Field(
+        label: 'PIN code',
+        placeholder: '110001',
+        controller: _pincode,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        maxLength: 6,
+      ),
+      if (_error != null) F1Notice(title: _error!, kind: F1NoticeKind.error),
+      F1Button('Save location', loading: _saving, onPressed: _save),
+    ],
   );
 }
