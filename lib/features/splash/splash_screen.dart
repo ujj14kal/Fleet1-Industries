@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/repositories/industry_repository.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/session_service.dart';
 
@@ -30,24 +31,21 @@ class _SplashScreenState extends State<SplashScreen> {
       if (valid) {
         final profile = await AuthService.getCurrentProfile();
         if (profile != null && mounted) {
-          switch (profile.role) {
-            case 'manufacturer':
-              context.go('/m/home');
-              return;
-            case 'transporter':
-              context.go('/t/home');
-              return;
-            default:
-              context.go('/role');
-              return;
-          }
+          context.go('/m/home');
+          return;
         }
       }
     } catch (e) {
       debugPrint('Splash navigation error: $e');
+      // Signed in but offline: open the home page, which offers a retry.
+      if (e is! RepositoryException &&
+          await SessionService.getSavedRole() == 'manufacturer') {
+        if (mounted) context.go('/m/home');
+        return;
+      }
     }
-    
-    if (mounted) context.go('/role');
+
+    if (mounted) context.go('/login');
   }
 
   @override

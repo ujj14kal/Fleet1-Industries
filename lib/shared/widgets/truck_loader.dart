@@ -94,16 +94,19 @@ class _TruckRoadPainter extends CustomPainter {
     ..color = Colors.white.withValues(alpha: 0.55)
     ..strokeWidth = 2.5
     ..strokeCap = StrokeCap.round;
-  static final Paint _shadowPaint = Paint()..color = Colors.black.withValues(alpha: 0.16);
+  static final Paint _shadowPaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.16);
   static final Paint _cargoPaint = Paint()..color = AppColors.primaryNavy;
   static final Paint _amberPaint = Paint()..color = AppColors.primaryAmber;
   static final Paint _linePaint = Paint()
     ..color = Colors.white.withValues(alpha: 0.08)
     ..strokeWidth = 1;
-  static final Paint _windshieldPaint = Paint()..color = Colors.white.withValues(alpha: 0.88);
+  static final Paint _windshieldPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.88);
   static final Paint _bumperPaint = Paint()..color = const Color(0xFF0F172A);
   static final Paint _headlightPaint = Paint()..color = Colors.white;
-  static final Paint _headlightGlowPaint = Paint()..color = Colors.white.withValues(alpha: 0.22);
+  static final Paint _headlightGlowPaint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.22);
   static final Paint _tirePaint = Paint()..color = const Color(0xFF1E293B);
   static final Paint _rimPaint = Paint()..color = const Color(0xFF64748B);
   static final Paint _hubPaint = Paint()..color = const Color(0xFFCBD5E1);
@@ -127,10 +130,7 @@ class _TruckRoadPainter extends CustomPainter {
       _roadPaint,
     );
     // top edge
-    canvas.drawRect(
-      Rect.fromLTWH(0, roadTop, w, 2.5),
-      _roadTopPaint,
-    );
+    canvas.drawRect(Rect.fromLTWH(0, roadTop, w, 2.5), _roadTopPaint);
 
     // ── Scrolling dashes ─────────────────────────────────
     const dW = 20.0, gap = 14.0;
@@ -188,7 +188,11 @@ class _TruckRoadPainter extends CustomPainter {
     );
     // vertical panel lines for depth
     for (double lx = cL + cW * 0.25; lx < cL + cW - 4; lx += cW * 0.25) {
-      canvas.drawLine(Offset(lx, cT + h * 0.07), Offset(lx, groundY), _linePaint);
+      canvas.drawLine(
+        Offset(lx, cT + h * 0.07),
+        Offset(lx, groundY),
+        _linePaint,
+      );
     }
     // FLEET + 1 text
     _paintFleet1(canvas, Offset(cL + cW / 2, cT + cH * 0.57));

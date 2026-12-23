@@ -11,9 +11,18 @@ class PlatformScaffold extends StatelessWidget {
   final Widget? floatingActionButton;
   final VoidCallback? onBack;
 
-  const PlatformScaffold({super.key, required this.body, required this.title, this.actions, this.floatingActionButton, this.onBack});
+  const PlatformScaffold({
+    super.key,
+    required this.body,
+    required this.title,
+    this.actions,
+    this.floatingActionButton,
+    this.onBack,
+  });
 
-  bool get _isCupertino => defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS;
+  bool get _isCupertino =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
   Widget build(BuildContext context) {
@@ -23,21 +32,44 @@ class PlatformScaffold extends StatelessWidget {
       return CupertinoPageScaffold(
         navigationBar: CupertinoNavigationBar(
           backgroundColor: AppColors.primaryNavy,
-          middle: Text(title, style: GoogleFonts.inter(color: AppColors.white, fontWeight: FontWeight.w700)),
-          leading: onBack != null ? GestureDetector(
-            onTap: onBack,
-            child: const Icon(CupertinoIcons.back, color: AppColors.white),
-          ) : null,
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: actions ?? []),
+          // Otherwise iOS hides the navy bar and the white title disappears.
+          automaticBackgroundVisibility: false,
+          middle: Text(
+            title,
+            style: GoogleFonts.inter(
+              color: AppColors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          leading: onBack != null
+              ? GestureDetector(
+                  onTap: onBack,
+                  child: const Icon(
+                    CupertinoIcons.back,
+                    color: AppColors.white,
+                  ),
+                )
+              : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: actions ?? [],
+          ),
         ),
-        child: SafeArea(child: Material(color: Colors.transparent, child: body)),
+        child: SafeArea(
+          child: Material(color: Colors.transparent, child: body),
+        ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        leading: onBack != null ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: onBack) : null,
-        title: Text(title, style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+        leading: onBack != null
+            ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: onBack)
+            : null,
+        title: Text(
+          title,
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+        ),
         actions: actions,
         backgroundColor: AppColors.primaryNavy,
       ),
@@ -55,12 +87,17 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isCupertino = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS;
+    final isCupertino =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
     if (isCupertino) {
       return CupertinoButton.filled(
         onPressed: onPressed,
         borderRadius: BorderRadius.circular(12),
-        child: Text(label, style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+        child: Text(
+          label,
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+        ),
       );
     }
 

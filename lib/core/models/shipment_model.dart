@@ -1,3 +1,5 @@
+import 'price_quote.dart';
+
 class ShipmentModel {
   final String id;
   final String? shipmentCode;
@@ -20,6 +22,15 @@ class ShipmentModel {
   final String? loadTypeRequired; // 'part_load' | 'full_load'
   final String? truckTypeRequired;
   final String? currentLocation;
+  final String? pickupContactName;
+  final String? pickupContactPhone;
+  final String? pickupInstructions;
+  final DateTime? pickupDate;
+  final String? packagingType;
+  final PriceQuote? quote;
+  final String? truckNumber;
+  final String? driverName;
+  final String? driverPhone;
   final DateTime createdAt;
   final DateTime? updatedAt;
 
@@ -48,6 +59,15 @@ class ShipmentModel {
     this.loadTypeRequired,
     this.truckTypeRequired,
     this.currentLocation,
+    this.pickupContactName,
+    this.pickupContactPhone,
+    this.pickupInstructions,
+    this.pickupDate,
+    this.packagingType,
+    this.quote,
+    this.truckNumber,
+    this.driverName,
+    this.driverPhone,
     required this.createdAt,
     this.updatedAt,
     this.transporter,
@@ -56,7 +76,8 @@ class ShipmentModel {
   factory ShipmentModel.fromJson(Map<String, dynamic> json) => ShipmentModel(
     id: json['id'] as String,
     shipmentCode: json['shipment_code'] as String?,
-    manufacturerId: json['manufacturer_id'] as String?,
+    manufacturerId:
+        (json['organisation_id'] ?? json['manufacturer_id']) as String?,
     currentTransporterId: json['current_transporter_id'] as String?,
     goodsDescription: json['goods_description'] as String? ?? 'Goods',
     quantity: (json['quantity'] as num?)?.toInt(),
@@ -75,6 +96,19 @@ class ShipmentModel {
     loadTypeRequired: json['load_type_required'] as String?,
     truckTypeRequired: json['truck_type_required'] as String?,
     currentLocation: json['current_location'] as String?,
+    pickupContactName: json['pickup_contact_name'] as String?,
+    pickupContactPhone: json['pickup_contact_phone'] as String?,
+    pickupInstructions: json['pickup_instructions'] as String?,
+    pickupDate: DateTime.tryParse(json['pickup_date']?.toString() ?? ''),
+    packagingType: json['packaging_type'] as String?,
+    quote: json['price_quote'] == null
+        ? null
+        : PriceQuote.fromJson(
+            Map<String, dynamic>.from(json['price_quote'] as Map),
+          ),
+    truckNumber: json['truck_number'] as String?,
+    driverName: json['driver_name'] as String?,
+    driverPhone: json['driver_phone'] as String?,
     createdAt: DateTime.parse(json['created_at'] as String),
     updatedAt: json['updated_at'] != null
         ? DateTime.tryParse(json['updated_at'])
@@ -88,6 +122,15 @@ class ShipmentModel {
   bool get isActive => status != 'delivered' && status != 'cancelled';
 
   bool get isDelivered => status == 'delivered';
+
+  /// The truck is only shown on the map while it is carrying this shipment.
+  bool get isTrackable =>
+      truckNumber != null &&
+      const {
+        'picked_up',
+        'in_transit_to_transporter',
+        'in_transit_to_receiver',
+      }.contains(status);
 
   String get loadTypeLabel {
     if (loadTypeRequired == 'part_load') return 'PTL';

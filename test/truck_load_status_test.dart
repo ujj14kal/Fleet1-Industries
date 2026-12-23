@@ -25,4 +25,9 @@ void main() {
     expect(status(0, 900).isOver, isFalse);
     expect(status(0, 900).label, 'Capacity not listed');
   });
+
+  test('part of a kilogram over capacity is over', () {
+    expect(status(750, 750.5).isOver, isTrue);
+    expect(status(750, 750.5).label, 'Over limit · 1 kg over');
+  });
 }

@@ -1,0 +1,157 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+
+import '../config/app_config.dart';
+import '../models/industry_models.dart';
+import '../models/place.dart';
+import '../models/price_quote.dart';
+import '../models/shipment_model.dart';
+import 'sample_industry_repository.dart';
+import 'supabase_industry_repository.dart';
+
+/// Where the Industry app gets and saves everything. Screens use only this,
+/// so sample data can be swapped for the backend without touching them.
+IndustryRepository industryRepository = AppConfig.useSampleData
+    ? SampleIndustryRepository()
+    : SupabaseIndustryRepository(Supabase.instance.client);
+
+/// Tells open screens to refresh after a booking, payment or similar change.
+final ValueNotifier<int> industryDataChanged = ValueNotifier(0);
+
+const int kPageSize = 20;
+
+/// Lists are always read one page at a time, continuing after the last row
+/// seen. A company may have many thousands of bookings.
+class PageCursor {
+  final DateTime at;
+  final String id;
+  const PageCursor(this.at, this.id);
+}
+
+class PageOf<T> {
+  final List<T> items;
+
+  /// Null on the last page.
+  final PageCursor? next;
+  const PageOf(this.items, this.next);
+}
+
+enum ShipmentGroup { all, active, delivered, cancelled }
+
+enum InvoiceFilter { all, unpaid, overdue, paid }
+
+/// The last four are the kinds of notification, named as the server names them.
+enum NoticeFilter { all, unread, booking, tracking, delivery, billing }
+
+/// The price the server is offering, valid until [expiresAt].
+class BookingQuote {
+  final String id;
+  final PriceQuote price;
+  final DateTime expiresAt;
+  const BookingQuote(this.id, this.price, this.expiresAt);
+}
+
+/// Totals calculated by the server, never by downloading every booking.
+class DashboardSummary {
+  final int total, active, inTransit, delivered, pending, unread;
+  final int monthSpend, toPay, overdue;
+  const DashboardSummary({
+    this.total = 0,
+    this.active = 0,
+    this.inTransit = 0,
+    this.delivered = 0,
+    this.pending = 0,
+    this.unread = 0,
+    this.monthSpend = 0,
+    this.toPay = 0,
+    this.overdue = 0,
+  });
+}
+
+/// A refusal the user can act on. [message] is safe to show.
+class RepositoryException implements Exception {
+  static const quoteExpired = 'QUOTE_EXPIRED';
+  static const overWeight = 'OVER_WEIGHT';
+  final String code, message;
+  const RepositoryException(this.code, this.message);
+  @override
+  String toString() => message;
+}
+
+String errorMessage(Object error) => error is RepositoryException
+    ? error.message
+    : 'Could not reach FLEET1. Check your internet and try again.';
+
+abstract interface class IndustryRepository {
+  Future<BookingQuote> quoteBooking(Map<String, dynamic> booking);
+
+  /// [key] is made once per booking and reused on every retry, so a double
+  /// tap or a lost reply can never create a second booking.
+  Future<ShipmentModel> createBooking(String quoteId, String key);
+
+  Future<PageOf<ShipmentModel>> listShipments({
+    ShipmentGroup group = ShipmentGroup.all,
+    String search = '',
+    PageCursor? after,
+    int limit = kPageSize,
+  });
+  Future<DashboardSummary> dashboardSummary();
+  Future<ShipmentModel?> getShipment(String id);
+  Future<List<StatusUpdate>> getStatusUpdates(String shipmentId);
+  Future<List<PackageTag>> getTags(String shipmentId);
+  Future<DeliveryProof?> getProof(String shipmentId);
+
+  /// The driver's delivery photo, from [DeliveryProof.photoPath].
+  Future<Uint8List> proofPhoto(String path);
+
+  /// Fires when a transporter or driver changes the shipment. Used only for
+  /// the one shipment that is open on screen.
+  Stream<void> shipmentChanges(String id);
+
+  /// Position from the truck's GPS device while the shipment is moving.
+  Stream<TruckPosition> watchTruck(ShipmentModel shipment);
+
+  // Google Maps, always through the server, which keeps the key and the limits.
+  /// [session] is one random id per search, from first letter to chosen place:
+  /// Google then charges them as one.
+  Future<List<PlaceMatch>> searchPlaces(String text, String session);
+  Future<PickedPlace> getPlace(String id, String session);
+  Future<RoadRoute> roadRoute(String shipmentId);
+
+  /// [search] is part of the invoice number or booking ID.
+  Future<PageOf<Invoice>> listInvoices({
+    InvoiceFilter filter = InvoiceFilter.all,
+    String search = '',
+    PageCursor? after,
+  });
+
+  /// [search] is part of the invoice number or payment reference.
+  Future<PageOf<Payment>> listPayments({String search = '', PageCursor? after});
+  Future<Invoice?> getInvoice(String id);
+  Future<Invoice?> getInvoiceForShipment(String shipmentId);
+  Future<Payment> payInvoice(String invoiceId, String method);
+
+  Future<PageOf<AppNotification>> listNotifications({
+    NoticeFilter filter = NoticeFilter.all,
+    PageCursor? after,
+  });
+
+  /// Marks one notification read, or all of them when [id] is null.
+  Future<void> markRead([String? id]);
+
+  Future<List<SavedLocation>> listLocations();
+
+  /// Adds the location, or replaces the one with the same id.
+  Future<void> saveLocation(SavedLocation location);
+  Future<void> deleteLocation(String id);
+
+  Future<List<TeamMember>> listMembers();
+  Future<void> inviteMember({
+    required String email,
+    required String fullName,
+    required TeamRole role,
+    required String key,
+  });
+  Future<void> setMemberRole(String userId, TeamRole role, String key);
+  Future<void> removeMember(String userId, String key);
+}
