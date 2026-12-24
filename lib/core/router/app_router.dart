@@ -8,27 +8,29 @@ import '../../features/manufacturer/screens/m_shipment_confirmation_screen.dart'
 import '../../features/manufacturer/screens/m_billing_screen.dart';
 import '../../features/manufacturer/screens/m_delivery_proof_screen.dart';
 import '../../features/manufacturer/screens/m_invoice_screen.dart';
+import '../../features/manufacturer/screens/m_pay_screen.dart';
+import '../../features/manufacturer/screens/m_quotation_screen.dart';
 import '../../features/manufacturer/screens/m_locations_screen.dart';
 import '../../features/manufacturer/screens/m_notifications_screen.dart';
 import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
+import '../../features/auth/intro_screen.dart';
 import '../models/shipment_model.dart';
 import '../services/auth_service.dart';
-import '../../features/demo/demo_ios_screen.dart';
-import '../../features/demo/demo_android_screen.dart';
 
-final _rootKey = GlobalKey<NavigatorState>();
+final rootKey = GlobalKey<NavigatorState>();
 
 final appRouter = GoRouter(
-  navigatorKey: _rootKey,
+  navigatorKey: rootKey,
   initialLocation: '/splash',
   routes: [
     GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
 
     // ── Login ─────────────────────────────────────────────
     GoRoute(path: '/login', builder: (_, __) => const MLoginScreen()),
+    GoRoute(path: '/intro', builder: (_, _) => const IntroScreen()),
 
     // ── Shipment confirmation (outside shell) ─────────────
     GoRoute(
@@ -47,6 +49,13 @@ final appRouter = GoRouter(
     GoRoute(path: '/m/locations', builder: (_, _) => const MLocationsScreen()),
     GoRoute(path: '/m/team', builder: (_, _) => const MTeamScreen()),
     GoRoute(path: '/m/billing', builder: (_, _) => const MBillingScreen()),
+    GoRoute(path: '/m/quotation', builder: (_, _) => const MQuotationScreen()),
+    GoRoute(
+      path: '/m/pay',
+      builder: (_, state) => MPayScreen(
+        invoiceIds: (state.uri.queryParameters['bills'] ?? '').split(','),
+      ),
+    ),
     GoRoute(
       path: '/m/notifications',
       builder: (_, _) => const MNotificationsScreen(),
@@ -103,6 +112,8 @@ final appRouter = GoRouter(
                   : '/m/home',
               builder: (_, state) => MCreateTab(
                 initialLoadType: state.uri.queryParameters['type'],
+                initialFrom: state.uri.queryParameters['from'],
+                initialTo: state.uri.queryParameters['to'],
               ),
             ),
           ],
@@ -125,13 +136,6 @@ final appRouter = GoRouter(
           ],
         ),
       ],
-    ),
-
-    // ── Demo preview routes (non-production) ──────────────
-    GoRoute(path: '/demo/ios', builder: (_, __) => const DemoIosScreen()),
-    GoRoute(
-      path: '/demo/android',
-      builder: (_, __) => const DemoAndroidScreen(),
     ),
   ],
 );

@@ -3,8 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../config/app_config.dart';
 import '../models/industry_models.dart';
+import '../models/payment_models.dart';
 import '../models/place.dart';
 import '../models/price_quote.dart';
+import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'sample_industry_repository.dart';
 import 'supabase_industry_repository.dart';
@@ -55,6 +57,9 @@ class BookingQuote {
 class DashboardSummary {
   final int total, active, inTransit, delivered, pending, unread;
   final int monthSpend, toPay, overdue;
+
+  /// Money paid too much, kept for the next bill.
+  final int credit;
   const DashboardSummary({
     this.total = 0,
     this.active = 0,
@@ -65,6 +70,7 @@ class DashboardSummary {
     this.monthSpend = 0,
     this.toPay = 0,
     this.overdue = 0,
+    this.credit = 0,
   });
 }
 
@@ -72,6 +78,8 @@ class DashboardSummary {
 class RepositoryException implements Exception {
   static const quoteExpired = 'QUOTE_EXPIRED';
   static const overWeight = 'OVER_WEIGHT';
+  static const profileIncomplete = 'PROFILE_INCOMPLETE';
+  static const noReport = 'NO_REPORT';
   final String code, message;
   const RepositoryException(this.code, this.message);
   @override
@@ -101,6 +109,14 @@ abstract interface class IndustryRepository {
   Future<List<PackageTag>> getTags(String shipmentId);
   Future<DeliveryProof?> getProof(String shipmentId);
 
+  /// Sends this person's notifications to the phone with [token], or stops.
+  Future<void> savePushPhone(String token);
+  Future<void> forgetPushPhone(String token);
+
+  /// The code that the receiver tells the driver. Null when none works now, or
+  /// when this person may only look.
+  Future<DeliveryCode?> getDeliveryCode(String shipmentId);
+
   /// The driver's delivery photo, from [DeliveryProof.photoPath].
   Future<Uint8List> proofPhoto(String path);
 
@@ -108,7 +124,7 @@ abstract interface class IndustryRepository {
   /// the one shipment that is open on screen.
   Stream<void> shipmentChanges(String id);
 
-  /// Position from the truck's GPS device while the shipment is moving.
+  /// Position of the truck while it carries the shipment. Errors do not end it.
   Stream<TruckPosition> watchTruck(ShipmentModel shipment);
 
   // Google Maps, always through the server, which keeps the key and the limits.
@@ -129,7 +145,24 @@ abstract interface class IndustryRepository {
   Future<PageOf<Payment>> listPayments({String search = '', PageCursor? after});
   Future<Invoice?> getInvoice(String id);
   Future<Invoice?> getInvoiceForShipment(String shipmentId);
-  Future<Payment> payInvoice(String invoiceId, String method);
+
+  /// The quotation in force between this company and FLEET1, or null.
+  Future<CompanyQuotation?> getQuotation();
+
+  /// Its PDF, from [CompanyQuotation.filePath].
+  Future<Uint8List> quotationPdf(String path);
+
+  /// Bank details, amount and reference for paying these bills together.
+  Future<PaymentDetails> paymentDetails(List<String> invoiceIds);
+
+  /// Tells FLEET1 the bank reference (UTR) of a transfer. This never marks a
+  /// bill as paid. [key] is reused when the same report is sent again.
+  Future<void> reportPayment(
+    List<String> invoiceIds, {
+    required String utr,
+    required int amount,
+    required String key,
+  });
 
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
@@ -146,12 +179,19 @@ abstract interface class IndustryRepository {
   Future<void> deleteLocation(String id);
 
   Future<List<TeamMember>> listMembers();
+
+  /// They sign in with [email], with [phone] (ten digits), or with either.
+  /// Empty means not given.
   Future<void> inviteMember({
     required String email,
+    String phone = '',
     required String fullName,
     required TeamRole role,
     required String key,
   });
   Future<void> setMemberRole(String userId, TeamRole role, String key);
+
+  /// The ten digits [userId] signs in with. Null takes the number away.
+  Future<void> setMemberPhone(String userId, String? phone, String key);
   Future<void> removeMember(String userId, String key);
 }

@@ -7,7 +7,9 @@ import 'package:printing/printing.dart';
 import '../../shared/widgets/industry_widgets.dart';
 import '../config/app_config.dart';
 import '../models/industry_models.dart';
+import '../models/payment_models.dart';
 import '../models/profile_model.dart';
+import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 
 /// Creates the PDFs a company can print, save or share.
@@ -112,15 +114,45 @@ class PdfService {
   static Future<Uint8List> invoice(
     Invoice i,
     ShipmentModel s,
-    ProfileModel? p,
-  ) => _document('Invoice', i.number, p, {
-    'Booking ID': s.displayCode,
-    'Route': s.route.replaceAll('→', 'to'),
-    'Goods': s.goodsDescription,
-    'Issued on': formatDate(i.issuedAt),
-    'Due on': formatDate(i.dueAt),
-    'Status': i.isPaid ? 'Paid on ${formatDate(i.paidAt!)}' : i.statusLabel,
-  }, _prices(s));
+    ProfileModel? p, {
+    PaymentDetails? pay,
+  }) => _document(
+    'Invoice',
+    i.number,
+    p,
+    {
+      'Booking ID': s.displayCode,
+      'Route': s.route.replaceAll('→', 'to'),
+      'Goods': s.goodsDescription,
+      'Packages': '${s.quantity ?? '-'} × ${s.packagingType ?? 'package'}',
+      'Weight': s.weight == null ? '-' : formatKg(s.weight),
+      if (s.truckNumber != null) 'Truck': s.truckNumber!,
+      if (s.ewayBill != null) 'E-way bill': s.ewayBill!,
+      'Issued on': formatDate(i.issuedAt),
+      'Due on': formatDate(i.dueAt),
+      if (i.quotation case final q?) q.what: q.numberText,
+      'Status': i.isPaid ? 'Paid on ${formatDate(i.paidAt!)}' : i.statusLabel,
+    },
+    {
+      ..._prices(s),
+      if (!i.isPaid && i.paidAmount > 0) ...{
+        'Paid so far': formatRupees(i.paidAmount),
+        'Left to pay': formatRupees(i.left),
+      },
+    },
+    payBy: i.isPaid ? null : pay,
+    parties: [
+      if (i.from != null) ('From', i.from!),
+      if (i.to != null) ('Bill to', i.to!),
+    ],
+  );
+
+  /// Stands for the uploaded PDF in the sample version.
+  static Future<Uint8List> sampleQuotation(CompanyQuotation q) =>
+      _document('Quotation', q.number ?? '', null, const {}, {
+        for (final r in q.routes)
+          '${r.from} to ${r.to}, ${r.truck}': formatRupees(r.price),
+      });
 
   static Map<String, String> _prices(ShipmentModel s) {
     final q = s.quote;
@@ -128,7 +160,7 @@ class PdfService {
     return {
       'Freight': formatRupees(q.freight),
       if (q.handling > 0) 'Package handling': formatRupees(q.handling),
-      q.gstLabel: formatRupees(q.gst),
+      if (q.hasGst) q.gstLabel: formatRupees(q.gst),
       'Total': formatRupees(q.total),
     };
   }
@@ -138,8 +170,10 @@ class PdfService {
     String number,
     ProfileModel? company,
     Map<String, String> details,
-    Map<String, String> prices,
-  ) async {
+    Map<String, String> prices, {
+    PaymentDetails? payBy,
+    List<(String, BillParty)> parties = const [],
+  }) async {
     pw.Widget row(MapEntry<String, String> e) => pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 5),
       child: pw.Row(
@@ -152,28 +186,68 @@ class PdfService {
     );
     final doc = pw.Document(theme: _theme(await _fonts()))
       ..addPage(
-        pw.Page(
+        pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
-          build: (_) => pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          build: (_) => [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [_bold('FLEET1', 24), _bold(title, 18)],
+            ),
+            pw.Text(number),
+            if (AppConfig.useSampleData) _sample(),
+            pw.Divider(height: 28),
+            if (parties.isNotEmpty) ...[
               pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [_bold('FLEET1', 24), _bold(title, 18)],
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  for (final (title, who) in parties)
+                    pw.Expanded(
+                      child: pw.Padding(
+                        padding: const pw.EdgeInsets.only(right: 16),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(title),
+                            _bold(who.name, 13),
+                            for (final line in who.lines)
+                              pw.Text(
+                                line,
+                                style: const pw.TextStyle(fontSize: 10),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              pw.Text(number),
-              if (AppConfig.useSampleData) _sample(),
-              pw.Divider(height: 28),
-              if (company != null) ...[
-                pw.Text('Customer'),
-                _bold(company.companyName ?? company.displayName, 14),
-                pw.SizedBox(height: 14),
-              ],
-              ...details.entries.map(row),
-              if (prices.isNotEmpty) pw.Divider(height: 28),
-              ...prices.entries.map(row),
+              pw.SizedBox(height: 14),
+            ] else if (company != null) ...[
+              pw.Text('Customer'),
+              _bold(company.companyName ?? company.displayName, 14),
+              pw.SizedBox(height: 14),
             ],
-          ),
+            ...details.entries.map(row),
+            if (prices.isNotEmpty) pw.Divider(height: 28),
+            ...prices.entries.map(row),
+            if (payBy?.bank case final bank?) ...[
+              pw.Divider(height: 28),
+              _bold('Pay by NEFT, RTGS or IMPS', 13),
+              pw.SizedBox(height: 4),
+              ...{
+                'Account name': bank.accountName,
+                'Account number': bank.accountNumber,
+                'IFSC': bank.ifsc,
+                'Bank': bank.bankName,
+                'Amount': formatRupees(payBy!.amount),
+                'Payment reference': payBy.reference,
+              }.entries.map(row),
+              pw.Text(
+                'Put the payment reference in the remarks of the transfer.',
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+            ],
+          ],
         ),
       );
     return doc.save();

@@ -1,0 +1,79 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'phone_messages.dart';
+
+/// Keeps the server informed which phone belongs to the person signed in, and
+/// passes on the notifications that reach it. Trouble here is never shown: all
+/// news is in the app too.
+class PushNotices {
+  PushNotices(
+    this._phone, {
+    required this.save,
+    required this.forget,
+    required this.open,
+    required this.arrived,
+  });
+
+  /// Null where there are no notifications: sample mode, iPhone, tests.
+  final PhoneMessages? _phone;
+  final Future<void> Function(String token) save;
+  final Future<void> Function(String token) forget;
+
+  /// The person tapped a notification.
+  final void Function(PhoneNews news) open;
+
+  /// One arrived while the app is open. Android shows nothing then.
+  final void Function(PhoneNews news) arrived;
+
+  bool _on = false, _saved = false, _listening = false;
+  String? _token;
+
+  /// For a person who is signed in and sees their first page. May be called
+  /// again, which helps after a lost connection.
+  Future<void> start() async {
+    final phone = _phone;
+    if (phone == null || (_on && _saved)) return;
+    _on = true;
+    try {
+      await phone.ready();
+      if (!_listening) {
+        _listening = true;
+        phone.opened.listen((n) => _on ? open(n) : null);
+        phone.arrived.listen((n) => _on ? arrived(n) : null);
+        phone.newTokens.listen((t) => _save(t).catchError(_note));
+      }
+      final first = await phone.openedWith();
+      if (first != null && _on) open(first);
+      final token = await phone.token();
+      if (token != null) await _save(token);
+    } catch (e) {
+      _note(e);
+    }
+  }
+
+  Future<void> _save(String token) async {
+    if (!_on) return;
+    _token = token;
+    await save(token);
+    _saved = _on;
+  }
+
+  /// Before signing out, while the server still knows the person.
+  Future<void> stop() async {
+    final token = _token;
+    _on = _saved = false;
+    _token = null;
+    if (token == null) return;
+    const limit = Duration(seconds: 3);
+    try {
+      await forget(token).timeout(limit);
+    } catch (_) {
+      // The server did not hear it. Then this phone gives up its address.
+      await _phone!.dropToken().timeout(limit).catchError(_note);
+    }
+  }
+
+  static void _note(Object e) => debugPrint('Notifications: ${e.runtimeType}');
+}

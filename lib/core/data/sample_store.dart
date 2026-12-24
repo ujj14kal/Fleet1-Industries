@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import '../models/industry_models.dart';
+import '../models/payment_models.dart';
 import '../models/profile_model.dart';
+import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import '../services/pricing_service.dart';
 
@@ -17,7 +19,19 @@ class SampleStore {
   final Map<String, List<PackageTag>> tags = {};
   final Map<String, DeliveryProof> proofs = {};
   final List<Invoice> invoices = [];
+  CompanyQuotation? quotation;
   final List<Payment> payments = [];
+
+  /// Obviously invented. Null shows the app as it is before FLEET1 saves one.
+  BankDetails? bank = _sampleBank;
+  static const _sampleBank = BankDetails(
+    accountName: 'SAMPLE ACCOUNT - DO NOT PAY',
+    accountNumber: '000000000000',
+    ifsc: 'TEST0000000',
+    bankName: 'Sample Bank',
+  );
+  final Map<String, String> references = {};
+  final List<(List<String>, PaymentClaim)> claims = [];
   final List<AppNotification> notifications = [];
   final List<TeamMember> members = [];
   final _random = Random.secure();
@@ -41,7 +55,11 @@ class SampleStore {
     tags.clear();
     proofs.clear();
     invoices.clear();
+    quotation = null;
     payments.clear();
+    references.clear();
+    claims.clear();
+    bank = _sampleBank;
     notifications.clear();
     members.clear();
     _nextCode = 240101;
@@ -117,16 +135,34 @@ class SampleStore {
   /// Loads the sample company used after signing in.
   void seed() {
     _clear();
+    final today = DateTime.now();
+    quotation = CompanyQuotation(
+      number: 'SAMPLE/001',
+      quotedOn: today.subtract(const Duration(days: 60)),
+      validUntil: today.add(const Duration(days: 300)),
+      contactName: 'Asha Verma',
+      filePath: 'sample',
+      givesPrices: true,
+      givesDetails: true,
+      routes: const [
+        QuotedRoute('Delhi', 'Mumbai', 'container_32ft', 60000),
+        QuotedRoute('Delhi', 'Jaipur', 'open_14ft', 9000),
+        QuotedRoute('Delhi', 'Mumbai', null, 4500),
+      ],
+    );
     profile = ProfileModel(
       id: 'sample-user',
       fullName: 'Asha Verma',
       companyName: 'Sample Industries Pvt. Ltd.',
       phone: '9000000001',
       role: 'manufacturer',
-      street: 'Plot 12, Industrial Area Phase 1',
-      city: 'Delhi',
-      state: 'Delhi',
-      pincode: '110020',
+      company: const CompanyProfile(
+        address: 'Plot 12, Industrial Area Phase 1',
+        city: 'Delhi',
+        state: 'Delhi',
+        pincode: '110020',
+        gstRegistered: false,
+      ),
     );
     members.addAll(const [
       TeamMember(
@@ -156,7 +192,7 @@ class SampleStore {
       null,
       ago(34),
       3,
-      paidMethod: 'UPI',
+      paidMethod: 'NEFT',
     );
     _delivered(
       'Delhi',
@@ -322,9 +358,28 @@ class SampleStore {
       issuedAt: done,
       dueAt: done.add(const Duration(days: 15)),
       total: s.quote!.total,
+      from: const BillParty(
+        name: 'Sample Seller Pvt. Ltd.',
+        address: '1 Sample Road, Sample City 000000',
+      ),
+      to: BillParty(
+        name: profile?.companyName ?? 'Sample customer',
+        address: profile?.company.address,
+        city: profile?.company.city,
+        state: profile?.company.state,
+        pincode: profile?.company.pincode,
+      ),
+      quotation: FromQuotation.of(
+        number: quotation?.number,
+        prices: quotation != null,
+        details: quotation != null,
+      ),
     );
     if (paidMethod != null) {
-      invoice = invoice.paid(done.add(const Duration(days: 5)));
+      invoice = invoice.change(
+        paidAmount: invoice.total,
+        paidAt: done.add(const Duration(days: 5)),
+      );
       payments.add(_payment(invoice, paidMethod));
     }
     invoices.add(invoice);
@@ -356,23 +411,4 @@ class SampleStore {
     amount: i.total,
     paidAt: i.paidAt!,
   );
-
-  Payment pay(String invoiceId, String method) {
-    final index = invoices.indexWhere((i) => i.id == invoiceId);
-    if (index < 0) throw StateError('Invoice not found.');
-    if (invoices[index].isPaid) {
-      throw StateError('This invoice is already paid.');
-    }
-    final invoice = invoices[index].paid(DateTime.now());
-    invoices[index] = invoice;
-    final payment = _payment(invoice, method);
-    payments.add(payment);
-    notify(
-      'billing',
-      'Payment recorded',
-      '${invoice.number} is marked as paid.',
-      route: '/m/invoice/${invoice.id}',
-    );
-    return payment;
-  }
 }

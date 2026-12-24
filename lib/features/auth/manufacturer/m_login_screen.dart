@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../../../core/config/app_config.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../shared/widgets/industry_widgets.dart';
 import '../../../core/services/auth_service.dart';
-import '../../../shared/widgets/primary_button.dart';
+import '../../../design/design.dart';
 import '../../../shared/widgets/support_email.dart';
-import '../../../core/ui/platform_widgets.dart' show PlatformScaffold;
-import '../../../shared/widgets/custom_text_field.dart';
+import '../widgets/auth_page.dart';
+import '../login_ways.dart';
+import '../phone_code_screen.dart';
+import '../widgets/boot_view.dart';
 
 class MLoginScreen extends StatefulWidget {
   const MLoginScreen({super.key});
@@ -18,137 +17,172 @@ class MLoginScreen extends StatefulWidget {
 }
 
 class _MLoginScreenState extends State<MLoginScreen> {
-  final _emailCtrl = TextEditingController();
-  final _passCtrl  = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
   bool _loading = false;
-  bool _obscure = true;
   String? _error;
+  int _tries = 0;
 
   @override
   void dispose() {
-    _emailCtrl.dispose(); _passCtrl.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  Future<void> _login() async {
-    setState(() { _loading = true; _error = null; });
-    final res = await AuthService.signIn(_emailCtrl.text.trim(), _passCtrl.text);
-    if (!mounted) return;
-    setState(() => _loading = false);
-    if (res.isSuccess) {
-      if (res.profile?.role == 'manufacturer') {
-        context.go('/m/home');
-      } else {
-        setState(() => _error = 'This login does not belong to a company account.');
-      }
-    } else {
-      setState(() => _error = res.error);
-    }
+  void _fail(String? error) => setState(() {
+    _error = error;
+    _tries++;
+  });
+
+  void _clearError([_]) {
+    if (_error != null) setState(() => _error = null);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return PlatformScaffold(
-      title: 'FLEET1 Login',
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 8),
-            Text('Welcome back 👋', style: GoogleFonts.inter(
-              fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.textPrimary,
-            )),
-            const SizedBox(height: 6),
-            Text('Sign in to your company account', style: GoogleFonts.inter(
-              fontSize: 14, color: AppColors.textSecondary,
-            )),
-            const SizedBox(height: 24),
-            if (AppConfig.useSampleData) ...[
-              const Notice(
-                'Sample version: any email and password will sign you in. '
-                'Bookings are cleared when the app restarts.',
-                kind: NoticeKind.warning,
-              ),
-              const SizedBox(height: 24),
-            ],
+  Future<void> _login() =>
+      _signIn(() => AuthService.signIn(_email.text.trim(), _password.text));
 
-            // Email
-            Fleet1TextField(
-              label: 'Email Address',
-              hint: 'your@company.com',
-              controller: _emailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              prefixIcon: Icons.email_outlined,
-            ),
-            const SizedBox(height: 16),
+  Future<void> _google() => _signIn(AuthService.signInWithGoogle);
 
-            // Password
-            Fleet1TextField(
-              label: 'Password',
-              hint: '••••••••',
-              controller: _passCtrl,
-              obscureText: _obscure,
-              prefixIcon: Icons.lock_outline_rounded,
-              suffixIcon: _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              onSuffixTap: () => setState(() => _obscure = !_obscure),
-            ),
+  /// [way] gives null when the person changed their mind.
+  Future<void> _signIn(Future<AuthResult?> Function() way) async {
+    if (_loading) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await way();
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (res == null) return;
+    res.isSuccess ? context.go('/m/home') : _fail(res.error);
+  }
 
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => context.push('/forgot-password'),
-                child: const Text('First login or forgot password?'),
-              ),
-            ),
-
-            if (_error != null) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.redLight,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.redBorder),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline_rounded, color: AppColors.secondaryRed, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(_error!, style: GoogleFonts.inter(
-                      fontSize: 12, color: AppColors.secondaryRed,
-                    ))),
-                  ],
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 32),
-            PrimaryButton(
-              label: 'Sign In',
-              onTap: _login,
-              loading: _loading,
-              icon: Icons.login_rounded,
-            ),
-
-            const SizedBox(height: 24),
-            Text(
-              "New to FLEET1? Accounts are by invitation. Ask your company's "
-              'owner to add you. If your company is new, email $kJoinEmail.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
-                fontSize: 14, color: AppColors.textSecondary,
-              ),
-            ),
-            Center(
-              child: TextButton(
-                onPressed: () => writeEmail(context, kSupportEmail),
-                child: const Text('Need help? $kSupportEmail'),
-              ),
-            ),
-          ],
+  Future<void> _sendCode(String? number) async {
+    if (number == null) return _fail('Enter a 10-digit mobile number.');
+    setState(() => _error = null);
+    final error = await AuthService.sendPhoneCode(number);
+    if (!mounted) return;
+    if (error != null) return _fail(error);
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (page) => PhoneCodeScreen(
+          number: number,
+          read: AuthService.readCode,
+          lead: AppConfig.useSampleData
+              ? 'Sample version: no SMS was sent. Type any 6 digits.'
+              : null,
+          onResend: () => AuthService.sendPhoneCode(number),
+          onCode: (code) async {
+            final res = await AuthService.signInWithPhone(code);
+            if (res.isSuccess && page.mounted) page.go('/m/home');
+            return res.error;
+          },
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      LoginPage(lead: 'Sign in to book and track trucks', form: _form()),
+      if (_loading) const Positioned.fill(child: BootView('Signing you in…')),
+    ],
+  );
+
+  Widget _form() => Shake(
+    tries: _tries,
+    child: AutofillGroup(
+      child: LoginWays(
+        hasPhone: AppConfig.hasPhoneLogin,
+        hasGoogle: AppConfig.hasGoogleLogin,
+        emailForm: _emailForm(),
+        onNumber: _sendCode,
+        onGoogle: _google,
+        onChanged: _clearError,
+        phoneError: _error == null ? null : AuthError(_error!),
+        foot: [
+          if (AppConfig.useSampleData)
+            const F1Notice(
+              kind: F1NoticeKind.warn,
+              title: 'Sample version',
+              body:
+                  'Any number, code, email or password will sign you in. '
+                  'Bookings are cleared when the app restarts.',
+            ),
+          Column(
+            children: [
+              Text(
+                'New to Fleet1?',
+                textAlign: TextAlign.center,
+                style: F1Text.body.copyWith(color: F1Colors.ink2),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Accounts are by invitation. Ask your company\'s owner '
+                'to add you. If your company is new, email $kJoinEmail.',
+                textAlign: TextAlign.center,
+                style: F1Text.sub,
+              ),
+              F1Link(
+                'Need help? $kSupportEmail',
+                onTap: () => writeEmail(context, kSupportEmail),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _emailForm() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      F1Field(
+        label: 'Email',
+        placeholder: 'you@company.com',
+        controller: _email,
+        keyboardType: TextInputType.emailAddress,
+        textInputAction: TextInputAction.next,
+        autofillHints: const [AutofillHints.username],
+        onChanged: _clearError,
+      ),
+      const SizedBox(height: 16),
+      F1PasswordField(
+        placeholder: 'Your password',
+        controller: _password,
+        textInputAction: TextInputAction.done,
+        onChanged: _clearError,
+        onSubmitted: (_) => _login(),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: F1Link(
+          'First login or forgot password?',
+          onTap: () => context.push('/forgot-password'),
+        ),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 4),
+        AuthError(_error!),
+        const SizedBox(height: 8),
+      ],
+      const SizedBox(height: 8),
+      Stack(
+        alignment: Alignment.center,
+        children: [
+          F1Button('Sign in', onPressed: _login),
+          const Positioned(
+            right: 20,
+            child: IgnorePointer(
+              child: F1Icon(F1Icons.arrow, color: F1Colors.ink),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }

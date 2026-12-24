@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/industry_models.dart';
+import '../models/payment_models.dart';
 import '../models/place.dart';
 import '../models/price_quote.dart';
+import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'backend_call.dart';
 import 'industry_repository.dart';
@@ -20,10 +23,11 @@ class SupabaseIndustryRepository implements IndustryRepository {
   SupabaseIndustryRepository(
     this._client, {
     this.timeout = kNetworkTimeout,
-    this.gpsEvery = const Duration(seconds: 15),
+    this.gpsEvery = const Duration(seconds: 5),
   });
   final SupabaseClient _client;
   final Duration timeout, gpsEvery;
+  static final _random = math.Random();
 
   static const _locationPage = 100, _mostLocations = 500;
 
@@ -32,8 +36,15 @@ class SupabaseIndustryRepository implements IndustryRepository {
   Future<T> _call<T>(Future<T> Function() call) =>
       backendCall(call, timeout: timeout);
 
-  Future<dynamic> _rpc(String name, [_Json? params]) =>
-      _call(() async => await _client.rpc(name, params: params));
+  Future<dynamic> _rpc(String name, [_Json? params]) {
+    Future<dynamic> once() =>
+        _call(() async => await _client.rpc(name, params: params));
+    // Reading, and actions with a request key, which the server does only once.
+    final repeatable =
+        name.startsWith(RegExp('list_|get_|dashboard_|quote_')) ||
+        (params?.containsKey('p_key') ?? false);
+    return repeatable ? withRetries(once) : once();
+  }
 
   static _Json _map(dynamic row) => _Json.from(row as Map);
   static List<_Json> _rows(dynamic data) =>
@@ -56,10 +67,25 @@ class SupabaseIndustryRepository implements IndustryRepository {
   // ── Booking ──────────────────────────────────────────────
   @override
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking) async {
-    final q = _map(await _rpc('quote_booking', {'p_booking': booking}));
+    // Asking for a price twice is harmless.
+    final q = _map(
+      await withRetries(() async {
+        try {
+          return await _maps({'action': 'quote', 'booking': booking});
+        } on RepositoryException catch (e) {
+          // A server without prices by road gives them by city distance.
+          if (e.message != 'Unknown maps request.') rethrow;
+          return _rpc('quote_booking', {'p_booking': booking});
+        }
+      }),
+    );
     return BookingQuote(
       q['quote_id'] as String,
-      PriceQuote.fromJson(_map(q['price_quote'])),
+      PriceQuote.fromJson({
+        ..._map(q['price_quote']),
+        // Google's distance, only for this screen. It is never saved.
+        'distance_km': ?q['road_km'],
+      }),
       _time(q['expires_at']),
     );
   }
@@ -108,6 +134,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
       monthSpend: n('month_spend'),
       toPay: n('to_pay'),
       overdue: n('overdue'),
+      credit: n('credit'),
     );
   }
 
@@ -136,6 +163,19 @@ class SupabaseIndustryRepository implements IndustryRepository {
   Future<List<StatusUpdate>> getStatusUpdates(String shipmentId) async => _rows(
     (await _shipment(shipmentId))?['history'],
   ).map(StatusUpdate.fromJson).toList();
+
+  @override
+  Future<void> savePushPhone(String token) =>
+      _rpc('save_push_phone', {'p_token': token});
+  @override
+  Future<void> forgetPushPhone(String token) =>
+      _rpc('forget_push_phone', {'p_token': token});
+
+  @override
+  Future<DeliveryCode?> getDeliveryCode(String shipmentId) async {
+    final c = await _rpc('get_delivery_code', {'p_shipment_id': shipmentId});
+    return c == null ? null : DeliveryCode.fromJson(Map.from(c as Map));
+  }
 
   @override
   Future<DeliveryProof?> getProof(String shipmentId) async {
@@ -212,38 +252,59 @@ class SupabaseIndustryRepository implements IndustryRepository {
     return out.stream;
   }
 
+  /// Asks for the one latest row while the map is on screen. A truck that
+  /// stands still is asked for less often. After failures the waits grow and are
+  /// partly random, so that phones do not all come back together.
   @override
   Stream<TruckPosition> watchTruck(ShipmentModel s) {
     if (!s.isTrackable) return const Stream.empty();
     Timer? next;
+    var failures = 0;
     late final StreamController<TruckPosition> out;
     Future<void> ask() async {
+      var wait = gpsEvery * 3;
       try {
-        final p = await _rpc('get_truck_position', {'p_shipment_id': s.id});
-        if (out.isClosed) return;
-        if (p == null) throw const RepositoryException('NOT_FOUND', 'No GPS.');
-        out.add(
-          TruckPosition(
-            truckNumber: p['truck_number'] as String,
-            position: LatLng(
-              (p['latitude'] as num).toDouble(),
-              (p['longitude'] as num).toDouble(),
-            ),
-            speedKmh: (p['speed_kmh'] as num?)?.toDouble() ?? 0,
-            remainingKm: (p['remaining_km'] as num?)?.toInt(),
-            recordedAt: _time(p['recorded_at']),
+        // Not repeated at once: the next question comes soon anyway.
+        final p = await _call(
+          () async => await _client.rpc(
+            'get_truck_position',
+            params: {'p_shipment_id': s.id},
           ),
         );
+        failures = 0;
+        if (out.isClosed) return;
+        if (p == null) {
+          throw const RepositoryException(
+            RepositoryException.noReport,
+            'The truck has not reported yet.',
+          );
+        }
+        final truck = TruckPosition(
+          truckNumber: p['truck_number'] as String,
+          position: LatLng(
+            (p['latitude'] as num).toDouble(),
+            (p['longitude'] as num).toDouble(),
+          ),
+          speedKmh: (p['speed_kmh'] as num?)?.toDouble() ?? 0,
+          heading: (p['heading'] as num?)?.toDouble(),
+          remainingKm: (p['remaining_km'] as num?)?.toInt(),
+          recordedAt: _time(p['recorded_at']),
+        );
+        if (truck.speedKmh >= 5 && !truck.isStale) wait = gpsEvery;
+        out.add(truck);
       } catch (e) {
         if (out.isClosed) return;
         out.addError(e);
+        if (e is! RepositoryException) {
+          wait *= math.min(++failures, 4) * (0.5 + _random.nextDouble());
+        }
         if (e is RepositoryException && e.code == 'INVALID_STATUS') {
           // Delivered or at a hub since the screen opened.
           unawaited(out.close());
           return _changed();
         }
       }
-      next = Timer(gpsEvery, ask);
+      next = Timer(wait, ask);
     }
 
     out = StreamController(
@@ -307,7 +368,9 @@ class SupabaseIndustryRepository implements IndustryRepository {
   }
 
   static const _invoiceColumns =
-      'number, shipment_id, shipment_code, total, issued_at, due_at, paid_at';
+      'number, shipment_id, shipment_code, total, paid_amount, issued_at, '
+      'due_at, paid_at, checking_since, bill_from, bill_to, '
+      'quotation_gave, quotation:accepted_quotations(number)';
 
   static Invoice _invoice(_Json i) => Invoice(
     id: i['id'] as String,
@@ -317,8 +380,27 @@ class SupabaseIndustryRepository implements IndustryRepository {
     issuedAt: _time(i['issued_at']),
     dueAt: _time(i['due_at']),
     total: (i['total'] as num).toInt(),
+    paidAmount: (i['paid_amount'] as num?)?.toInt() ?? 0,
     paidAt: _timeOrNull(i['paid_at']),
+    checkingSince: _timeOrNull(i['checking_since']),
+    from: BillParty.fromJson(i['bill_from']),
+    to: BillParty.fromJson(i['bill_to']),
+    quotation: FromQuotation.of(
+      number: (i['quotation'] as Map?)?['number'] as String?,
+      prices: (i['quotation_gave'] as List?)?.contains('prices') ?? false,
+      details: (i['quotation_gave'] as List?)?.contains('details') ?? false,
+    ),
   );
+
+  @override
+  Future<CompanyQuotation?> getQuotation() async {
+    final q = await _rpc('get_company_quotation');
+    return q == null ? null : CompanyQuotation.fromJson(_map(q));
+  }
+
+  @override
+  Future<Uint8List> quotationPdf(String path) =>
+      _call(() => _client.storage.from('quotations').download(path));
 
   @override
   Future<PageOf<Invoice>> listInvoices({
@@ -394,13 +476,69 @@ class SupabaseIndustryRepository implements IndustryRepository {
     where: (q) => _search(q, search, ['invoice_number', 'gateway_reference']),
   );
 
-  /// Needs a payment gateway. Only its server may mark an invoice as paid.
   @override
-  Future<Payment> payInvoice(String invoiceId, String method) async =>
-      throw const RepositoryException(
-        'NOT_ALLOWED',
-        'Paying in the app is not available yet. Please contact FLEET1.',
-      );
+  Future<PaymentDetails> paymentDetails(List<String> invoiceIds) async {
+    final d = _map(
+      await _rpc('get_payment_details', {'p_invoice_ids': invoiceIds}),
+    );
+    final bank = d['bank'] == null ? null : _map(d['bank']);
+    return PaymentDetails(
+      bank: bank == null
+          ? null
+          : BankDetails(
+              accountName: bank['account_name'] as String,
+              accountNumber: bank['account_number'] as String,
+              ifsc: bank['ifsc'] as String,
+              bankName: bank['bank_name'] as String,
+            ),
+      reference: d['reference'] as String,
+      amount: (d['amount'] as num).toInt(),
+      canReport: d['can_pay'] == true,
+      bills: [
+        for (final b in _rows(d['bills']))
+          BillToPay(
+            id: b['id'] as String,
+            number: b['number'] as String,
+            shipmentCode: b['shipment_code'] as String,
+            total: (b['total'] as num).toInt(),
+            left: (b['left'] as num).toInt(),
+          ),
+      ],
+      claims: [
+        for (final c in _rows(d['claims']))
+          PaymentClaim(
+            id: c['id'] as String,
+            utr: c['utr'] as String,
+            amount: (c['amount'] as num).toInt(),
+            status: switch (c['status']) {
+              'received' => ClaimStatus.received,
+              'not_received' => ClaimStatus.notReceived,
+              'returned' => ClaimStatus.returned,
+              'closed' => ClaimStatus.closed,
+              _ => ClaimStatus.checking,
+            },
+            note: c['status_note'] as String?,
+            createdAt: _time(c['created_at']),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> reportPayment(
+    List<String> invoiceIds, {
+    required String utr,
+    required int amount,
+    required String key,
+  }) async {
+    await _rpc('submit_payment_claim', {
+      'p_invoice_ids': invoiceIds,
+      'p_utr': utr,
+      'p_amount': amount,
+      'p_key': key,
+    });
+    _changed();
+  }
 
   @override
   Future<PageOf<AppNotification>> listNotifications({
@@ -443,7 +581,8 @@ class SupabaseIndustryRepository implements IndustryRepository {
     do {
       final page = await _table(
         'locations',
-        'type, label, contact_name, phone, address, city, pincode',
+        'type, label, contact_name, phone, address, city, pincode, place_id, '
+            'instructions, state',
         SavedLocation.fromJson,
         after,
         limit: _locationPage,
@@ -489,9 +628,11 @@ class SupabaseIndustryRepository implements IndustryRepository {
       'session': session,
     });
     return PickedPlace(
+      placeId: id,
       address: p['address'] as String,
       pincode: p['pincode'] as String,
       city: p['city'] as String?,
+      state: p['state'] as String?,
     );
   }
 
@@ -513,6 +654,8 @@ class SupabaseIndustryRepository implements IndustryRepository {
         userId: m['user_id'] as String,
         fullName: m['full_name'] as String? ?? m['email'] as String,
         email: m['email'] as String,
+        phone: (m['login_phone'] as String?)?.replaceFirst('+91', ''),
+        phoneRests: m['login_phone_rests'] == true,
         role: TeamRole.values.byName(m['role'] as String),
         invited: m['status'] == 'invited',
       ),
@@ -521,6 +664,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
   @override
   Future<void> inviteMember({
     required String email,
+    String phone = '',
     required String fullName,
     required TeamRole role,
     required String key,
@@ -529,6 +673,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
       'invite_member',
       body: {
         'email': email.trim().toLowerCase(),
+        if (phone.isNotEmpty) 'phone': phone,
         'full_name': fullName.trim(),
         'role': role.name,
         'key': key,
@@ -540,6 +685,12 @@ class SupabaseIndustryRepository implements IndustryRepository {
   Future<void> setMemberRole(String userId, TeamRole role, String key) => _rpc(
     'set_member_role',
     {'p_user_id': userId, 'p_role': role.name, 'p_key': key},
+  );
+
+  @override
+  Future<void> setMemberPhone(String userId, String? phone, String key) => _rpc(
+    'set_member_phone',
+    {'p_user_id': userId, 'p_phone': phone, 'p_key': key},
   );
 
   @override

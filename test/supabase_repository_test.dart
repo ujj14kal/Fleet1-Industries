@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fleet1_app/core/models/industry_models.dart';
+import 'package:fleet1_app/core/models/payment_models.dart';
 import 'package:fleet1_app/core/models/shipment_model.dart';
 import 'package:fleet1_app/core/repositories/industry_repository.dart';
 import 'package:fleet1_app/core/repositories/supabase_industry_repository.dart';
@@ -124,6 +125,37 @@ void main() {
     expect(requests.map((r) => r.body).toSet(), hasLength(1));
   });
 
+  test('a busy server is asked again, with the same key', () async {
+    final repo = build();
+    http.Response busy() =>
+        json({'code': 'PGRST003', 'message': 'Timed out acquiring'}, 504);
+
+    var calls = 0;
+    answer = (_) => ++calls < 3 ? busy() : json(row());
+    requests.clear();
+    expect((await repo.createBooking('q1', 'key-1')).id, 's1');
+    expect(requests, hasLength(3));
+    expect(requests.map((r) => (jsonDecode(r.body) as Map)['p_key']).toSet(), {
+      'key-1',
+    });
+
+    // It gives up in the end.
+    answer = (_) => busy();
+    requests.clear();
+    await expectLater(repo.getShipment('s1'), throwsA(anything));
+    expect(requests, hasLength(3));
+
+    // A refusal is final, and an action without a key is never repeated.
+    answer = (_) => refusal('NOT_ALLOWED', 'No.');
+    requests.clear();
+    await expectLater(repo.createBooking('q1', 'k'), throwsA(anything));
+    expect(requests, hasLength(1));
+    answer = (_) => busy();
+    requests.clear();
+    await expectLater(repo.deleteLocation('l1'), throwsA(anything));
+    expect(requests, hasLength(1));
+  });
+
   test('refusals are shown in words, faults and timeouts are not', () async {
     final repo = build(timeout: const Duration(milliseconds: 50));
     answer = (_) => refusal('INVALID_INPUT', 'Say it better.');
@@ -186,6 +218,18 @@ void main() {
     expect(await repo.getShipment('s1'), isNull);
   });
 
+  test('the delivery code, or none', () async {
+    final repo = build();
+    answer = (_) =>
+        json({'code': '012345', 'expires_at': '2026-01-02T03:04:05+00:00'});
+    final code = await repo.getDeliveryCode('s1');
+    expect((code!.code, code.expiresAt.minute), ('012345', 4));
+    expect(requests.last.url.path, '/rest/v1/rpc/get_delivery_code');
+    expect(jsonDecode(requests.last.body), {'p_shipment_id': 's1'});
+    answer = (_) => json(null);
+    expect(await repo.getDeliveryCode('s1'), isNull);
+  });
+
   test('QR labels are the ones the server made', () async {
     const qr = 'FLEET1|SHP-ZST7XR8Z-001|2|7KQM2XHD';
     answer = (_) => json([
@@ -224,6 +268,40 @@ void main() {
     expect(await build().watchTruck(hub).isEmpty, isTrue);
   });
 
+  test(
+    'GPS: a moving truck is asked for more often than a still one',
+    () async {
+      var asked = 0;
+      Future<int> count(num speed, Duration age) async {
+        asked = 0;
+        answer = (_) {
+          asked++;
+          return json({
+            'truck_number': 'XX 1',
+            'latitude': 23,
+            'longitude': 72.5,
+            'speed_kmh': speed,
+            'heading': 200,
+            'remaining_km': null,
+            'recorded_at': DateTime.now().subtract(age).toIso8601String(),
+          });
+        };
+        TruckPosition? last;
+        final sub = build(
+          gpsEvery: const Duration(milliseconds: 60),
+        ).watchTruck(ShipmentModel.fromJson(row())).listen((p) => last = p);
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        await sub.cancel();
+        expect(last!.heading, 200);
+        return asked;
+      }
+
+      final moving = await count(50, Duration.zero);
+      expect(await count(0, Duration.zero), lessThan(moving * 0.7));
+      expect(await count(50, const Duration(hours: 1)), lessThan(moving * 0.7));
+    },
+  );
+
   test('GPS: leaving the map stops the requests', () async {
     answer = (_) => json(null);
     final sub = build(
@@ -251,11 +329,13 @@ void main() {
         address: 'A',
         city: 'Delhi',
         pincode: '',
+        placeId: 'ChIJ_saved-1',
       ),
     );
     final sent = jsonDecode(requests.single.body);
     expect(sent['p_id'], 'l1');
     expect(sent['p_location'], isNot(contains('id')));
+    expect(sent['p_location'], containsPair('place_id', 'ChIJ_saved-1'));
 
     await repo.inviteMember(
       email: ' New@Example.test ',
@@ -270,6 +350,34 @@ void main() {
       'role': 'viewer',
       'key': 'k',
     });
+    await repo.inviteMember(
+      email: '',
+      phone: '9876543210',
+      fullName: 'N',
+      role: TeamRole.viewer,
+      key: 'k',
+    );
+    expect(jsonDecode(requests.last.body), containsPair('phone', '9876543210'));
+    await repo.setMemberPhone('u', null, 'k');
+    expect(requests.last.url.path, '/rest/v1/rpc/set_member_phone');
+    expect(jsonDecode(requests.last.body), {
+      'p_user_id': 'u',
+      'p_phone': null,
+      'p_key': 'k',
+    });
+    answer = (_) => json([
+      {
+        'user_id': 'u',
+        'full_name': 'N',
+        'email': '',
+        'role': 'viewer',
+        'status': 'active',
+        'login_phone': '+919876543210',
+        'login_phone_rests': true,
+      },
+    ]);
+    final member = (await repo.listMembers()).single;
+    expect((member.phone, member.phoneRests), ('9876543210', true));
     answer = (_) => refusal('INVALID_INPUT', 'Already there.');
     await expectLater(
       repo.inviteMember(
@@ -290,6 +398,35 @@ void main() {
       'text': 'plot',
       'session': 'k',
     });
+    Map<String, Object?> quoted(int? km) => {
+      'quote_id': 'q',
+      'expires_at': '2030-01-01T00:00:00Z',
+      'price_quote': {
+        'distance_km': 0,
+        'freight': 200,
+        'handling': 0,
+        'gst_percent': 0,
+        'gst': 0,
+        'gst_treatment': 'forward',
+      },
+      'road_km': ?km,
+    };
+    answer = (_) => json(quoted(91));
+    final quote = await repo.quoteBooking({'quantity': 2});
+    expect((quote.id, quote.price.distanceKm), ('q', 91));
+    expect(jsonDecode(requests.last.body), {
+      'action': 'quote',
+      'booking': {'quantity': 2},
+    });
+    // A server that does not price by road yet.
+    answer = (r) => r.url.path.endsWith('/maps')
+        ? refusal('INVALID_INPUT', 'Unknown maps request.')
+        : json(quoted(null));
+    expect((await repo.quoteBooking({'quantity': 2})).id, 'q');
+    expect(requests.last.url.path, endsWith('/rpc/quote_booking'));
+    // A fixed route price comes without a distance.
+    answer = (_) => json(quoted(null));
+    expect((await repo.quoteBooking({})).price.distanceKm, 0);
     answer = (_) => json({
       'polyline': r'_p~iF~ps|U_ulLnnqC_mqNvxq`@',
       'km': 1400,
@@ -303,10 +440,66 @@ void main() {
     );
     answer = (_) => refusal('INVALID_INPUT', 'Already there.');
     final count = requests.length;
-    await expectLater(repo.payInvoice('i', 'UPI'), refused('NOT_ALLOWED'));
     await expectLater(repo.listInvoices(), refused('SIGNED_OUT'));
-    expect(requests, hasLength(count), reason: 'the app never marks as paid');
+    expect(requests, hasLength(count));
   });
+
+  test(
+    'paying: details, and a bank reference that marks nothing paid',
+    () async {
+      final repo = build();
+      answer = (_) => json({
+        'bank': null,
+        'reference': 'F1TESTTEST2',
+        'amount': 150,
+        'bills': [
+          {
+            'id': 'i',
+            'number': 'N',
+            'shipment_code': 'S',
+            'total': 200,
+            'left': 150,
+          },
+        ],
+        'claims': [
+          {
+            'id': 'c',
+            'utr': 'U',
+            'amount': 5,
+            'status': 'not_received',
+            'status_note': 'Why',
+            'created_at': '2026-01-02T03:04:05+00:00',
+          },
+        ],
+        'can_pay': true,
+      });
+      final d = await repo.paymentDetails(['i']);
+      expect(requests.last.url.path, '/rest/v1/rpc/get_payment_details');
+      expect(jsonDecode(requests.last.body), {
+        'p_invoice_ids': ['i'],
+      });
+      expect(
+        (d.bank, d.amount, d.bills.single.left, d.canReport),
+        (null, 150, 150, true),
+      );
+      expect(
+        (d.claims.single.status, d.claims.single.note),
+        (ClaimStatus.notReceived, 'Why'),
+      );
+
+      var tries = 0;
+      answer = (_) => ++tries == 1 ? json({}, 503) : json({'id': 'c'});
+      await repo.reportPayment(['i'], utr: 'UTR1', amount: 150, key: 'k');
+      expect(tries, 2, reason: 'sent again with the same key');
+      expect(requests.last.url.path, '/rest/v1/rpc/submit_payment_claim');
+      expect(jsonDecode(requests.last.body), {
+        'p_invoice_ids': ['i'],
+        'p_utr': 'UTR1',
+        'p_amount': 150,
+        'p_key': 'k',
+      });
+    },
+  );
 
   test('filters and searches are done by the server', () async {
     answer = (r) => json(
@@ -351,5 +544,56 @@ void main() {
     expect(q['read_at'], ['is.null']);
     q = await sent(() => repo.listNotifications(filter: NoticeFilter.billing));
     expect(q['type'], ['eq.billing']);
+  });
+
+  test('the quotation, and what a bill took from it', () async {
+    final repo = build(signedIn: true);
+    await pumpEventQueue();
+    answer = (_) => json({
+      'number': 'Q-1',
+      'quote_date': '2026-12-05',
+      'valid_until': null,
+      'contact_name': null,
+      'file_path': 'o1/f.pdf',
+      'routes': [
+        {'from': 'Pune', 'to': 'Mumbai', 'load_type': 'part_load', 'price': 18},
+      ],
+      'gives_prices': true,
+      'gives_details': false,
+    });
+    final q = (await repo.getQuotation())!;
+    expect(requests.last.url.path, endsWith('/rpc/get_company_quotation'));
+    expect((q.number, q.routes.single.truck), ('Q-1', 'Part load'));
+    expect(q.source!.what, 'Price taken from');
+    answer = (_) => json(null);
+    expect(await repo.getQuotation(), isNull);
+
+    answer = (_) => http.Response.bytes([1, 2], 200);
+    expect(await repo.quotationPdf('o1/f.pdf'), [1, 2]);
+    expect(requests.last.url.path, endsWith('/quotations/o1/f.pdf'));
+
+    Future<Invoice?> bill(List<String> gave, Object? quotation) {
+      answer = (_) => json({
+        'id': 'i',
+        'number': 'INV-1',
+        'shipment_id': 's',
+        'shipment_code': 'SHP-1',
+        'total': 1,
+        'issued_at': '2026-12-05T00:00:00Z',
+        'due_at': '2026-12-20T00:00:00Z',
+        'quotation_gave': gave,
+        'quotation': quotation,
+      });
+      return repo.getInvoice('i');
+    }
+
+    final both = await bill(['prices', 'details'], {'number': 'Q-1'});
+    expect(both!.quotation!.what, 'Price and billing details taken from');
+    expect(both.quotation!.number, 'Q-1');
+    expect(
+      (await bill(['details'], {'number': null}))!.quotation!.numberText,
+      'Your quotation',
+    );
+    expect((await bill([], null))!.quotation, isNull);
   });
 }

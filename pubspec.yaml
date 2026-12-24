@@ -9,14 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
   supabase_flutter: ^2.8.4
   go_router: ^14.6.3
-  google_fonts: ^6.2.1
-  flutter_animate: ^4.5.2
   shared_preferences: ^2.3.3
   intl: ^0.19.0
-  shimmer: ^3.0.0
   flutter_svg: ^2.0.17
   url_launcher: ^6.3.1
   package_info_plus: ^8.1.3
@@ -27,6 +23,11 @@ dependencies:
   image: '>=4.5.0 <4.11.0'
   google_maps_flutter: ^2.17.0
   latlong2: ^0.10.1
+  firebase_core: ^5.1.0
+  firebase_auth: ^7.0.1
+  firebase_messaging: ^17.0.1
+  google_sign_in: ^7.2.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
@@ -38,23 +39,39 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/auth/
     - assets/icons/
     - assets/fonts/
 
   fonts:
+    # Only the name on the roof of the map's truck.
     - family: Inter
       fonts:
-        - asset: assets/fonts/Inter-Light.ttf
-          weight: 300
-        - asset: assets/fonts/Inter-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/Inter-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Inter-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Inter-Bold.ttf
-          weight: 700
         - asset: assets/fonts/Inter-ExtraBold.ttf
           weight: 800
-        - asset: assets/fonts/Inter-Black.ttf
-          weight: 900
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-700.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-800.ttf
+          weight: 800
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/DMSans-400.ttf
+          weight: 400
+        - asset: assets/fonts/DMSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/DMSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/DMSans-700.ttf
+          weight: 700
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-400.ttf
+          weight: 400
+        - asset: assets/fonts/Poppins-500.ttf
+          weight: 500
+        - asset: assets/fonts/Poppins-600.ttf
+          weight: 600

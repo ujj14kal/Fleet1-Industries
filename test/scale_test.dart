@@ -13,7 +13,6 @@ import 'package:fleet1_app/features/manufacturer/screens/m_booking_review_screen
 import 'package:fleet1_app/shared/paging/paged_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final store = SampleStore.instance;
@@ -78,7 +77,6 @@ Future<void> settle(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
   late FlakyRepository repo;
 
   setUp(() {
@@ -208,7 +206,7 @@ void main() {
         home: MBookingReviewScreen(booking: booking, quote: quote),
       ),
     );
-    final confirm = find.textContaining('Confirm Booking');
+    final confirm = find.textContaining('Confirm booking');
     await tester.tap(confirm);
     await tester.tap(confirm, warnIfMissed: false);
     await settle(tester);
@@ -244,7 +242,7 @@ void main() {
     }
     final last = await repo.listShipments(limit: 1000);
     expect(last.items.last.createdAt, oldest);
-    expect(find.text(last.items.last.displayCode), findsOneWidget);
+    expect(find.textContaining(last.items.last.displayCode), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'textile');
     await settle(tester);
     expect(find.textContaining('SHP-'), findsOneWidget);

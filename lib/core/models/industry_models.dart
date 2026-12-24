@@ -1,4 +1,5 @@
 import 'package:latlong2/latlong.dart';
+import 'quotation_models.dart';
 
 /// A pickup or delivery location the company uses often.
 class SavedLocation {
@@ -6,6 +7,13 @@ class SavedLocation {
 
   /// 'pickup' or 'delivery'.
   final String type;
+
+  /// Google's ID of the place. Null for one saved by an older version.
+  final String? placeId;
+
+  /// Gate, landmark or anything else the driver should know.
+  final String? instructions;
+  final String? state;
 
   const SavedLocation({
     required this.id,
@@ -16,6 +24,9 @@ class SavedLocation {
     required this.address,
     required this.city,
     required this.pincode,
+    this.placeId,
+    this.instructions,
+    this.state,
   });
 
   factory SavedLocation.fromJson(Map<String, dynamic> j) => SavedLocation(
@@ -27,6 +38,9 @@ class SavedLocation {
     address: j['address'] as String? ?? '',
     city: j['city'] as String? ?? '',
     pincode: j['pincode'] as String? ?? '',
+    placeId: j['place_id'] as String?,
+    instructions: j['instructions'] as String?,
+    state: j['state'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -38,6 +52,9 @@ class SavedLocation {
     'address': address,
     'city': city,
     'pincode': pincode,
+    'place_id': placeId,
+    'instructions': instructions,
+    'state': state,
   };
 }
 
@@ -65,11 +82,14 @@ class PackageTag {
       : 'Code $token';
 }
 
-/// Latest position reported by the GPS device fitted in the truck.
+/// Latest position of the truck, from its GPS device or the driver's phone.
 class TruckPosition {
   final String truckNumber;
   final LatLng position;
   final double speedKmh;
+
+  /// Degrees from north, clockwise. Null when it was not reported.
+  final double? heading;
 
   /// Null when the receiver's city is not in FLEET1's distance table.
   final int? remainingKm;
@@ -79,12 +99,29 @@ class TruckPosition {
     required this.truckNumber,
     required this.position,
     required this.speedKmh,
+    this.heading,
     required this.remainingKm,
     required this.recordedAt,
   });
 
-  bool get isStale =>
-      DateTime.now().difference(recordedAt) > const Duration(minutes: 15);
+  Duration get age => DateTime.now().difference(recordedAt);
+
+  /// Even a parked truck reports every 3 minutes, so this one lost contact.
+  bool get isStale => age > const Duration(minutes: 5);
+}
+
+/// Six digits that the receiver tells the driver to complete a delivery.
+class DeliveryCode {
+  final String code;
+  final DateTime expiresAt;
+  const DeliveryCode({required this.code, required this.expiresAt});
+
+  factory DeliveryCode.fromJson(Map<String, dynamic> j) => DeliveryCode(
+    code: j['code'] as String,
+    expiresAt: DateTime.parse(j['expires_at'] as String),
+  );
+
+  bool get works => expiresAt.isAfter(DateTime.now());
 }
 
 class DeliveryProof {
@@ -105,11 +142,78 @@ class DeliveryProof {
   });
 }
 
+enum BillStatus {
+  unpaid('Due'),
+  partPaid('Part paid'),
+  overdue('Overdue'),
+  checking('Payment being checked'),
+  paid('Paid');
+
+  const BillStatus(this.label);
+  final String label;
+}
+
+/// One of the two companies named on a bill, as it was on the day of the bill.
+class BillParty {
+  final String name;
+  final String? address, city, state, pincode, gstin, cin, email, phone;
+  const BillParty({
+    required this.name,
+    this.address,
+    this.city,
+    this.state,
+    this.pincode,
+    this.gstin,
+    this.cin,
+    this.email,
+    this.phone,
+  });
+
+  static BillParty? fromJson(Object? json) => json is! Map
+      ? null
+      : BillParty(
+          name: json['name'] as String? ?? '',
+          address: json['address'] as String?,
+          city: json['city'] as String?,
+          state: json['state'] as String?,
+          pincode: json['pincode'] as String?,
+          gstin: json['gstin'] as String?,
+          cin: json['cin'] as String?,
+          email: json['email'] as String?,
+          phone: json['phone'] as String?,
+        );
+
+  /// Under the name on the bill. Only what is known.
+  List<String> get lines => [
+    ?address,
+    if ([city, state].nonNulls.join(', ') case final place
+        when place.isNotEmpty)
+      [place, ?pincode].join(' '),
+    if (gstin != null) 'GSTIN: $gstin',
+    if (cin != null) 'CIN: $cin',
+    if ([email, phone].nonNulls.join(' · ') case final contact
+        when contact.isNotEmpty)
+      contact,
+  ];
+}
+
 class Invoice {
   final String id, number, shipmentId, shipmentCode;
   final DateTime issuedAt, dueAt;
   final int total;
+
+  /// What the bank has confirmed so far.
+  final int paidAmount;
   final DateTime? paidAt;
+
+  /// Since when a bank reference given by the customer waits for the bank.
+  final DateTime? checkingSince;
+
+  /// Who sends the bill and who pays it.
+  final BillParty? from, to;
+
+  /// What this bill took from the company's quotation. Null when nothing.
+  final FromQuotation? quotation;
 
   const Invoice({
     required this.id,
@@ -119,18 +223,33 @@ class Invoice {
     required this.issuedAt,
     required this.dueAt,
     required this.total,
+    this.paidAmount = 0,
     this.paidAt,
+    this.checkingSince,
+    this.from,
+    this.to,
+    this.quotation,
   });
 
   bool get isPaid => paidAt != null;
+  int get left => isPaid ? 0 : total - paidAmount;
   bool get isOverdue => !isPaid && DateTime.now().isAfter(dueAt);
-  String get statusLabel => isPaid
-      ? 'Paid'
+  BillStatus get status => isPaid
+      ? BillStatus.paid
+      : checkingSince != null
+      ? BillStatus.checking
       : isOverdue
-      ? 'Overdue'
-      : 'Due';
+      ? BillStatus.overdue
+      : paidAmount > 0
+      ? BillStatus.partPaid
+      : BillStatus.unpaid;
+  String get statusLabel => status.label;
 
-  Invoice paid(DateTime at) => Invoice(
+  Invoice change({
+    int? paidAmount,
+    DateTime? paidAt,
+    DateTime? checkingSince,
+  }) => Invoice(
     id: id,
     number: number,
     shipmentId: shipmentId,
@@ -138,12 +257,19 @@ class Invoice {
     issuedAt: issuedAt,
     dueAt: dueAt,
     total: total,
-    paidAt: at,
+    paidAmount: paidAmount ?? this.paidAmount,
+    paidAt: paidAt ?? this.paidAt,
+    checkingSince: checkingSince ?? this.checkingSince,
+    from: from,
+    to: to,
+    quotation: quotation,
   );
 }
 
 class Payment {
   final String id, invoiceId, invoiceNumber, method, reference;
+
+  /// Below zero when the bank took a payment back.
   final int amount;
   final DateTime paidAt;
 
@@ -191,13 +317,22 @@ enum TeamRole {
 
 /// Someone who can use the company's account with their own login.
 class TeamMember {
+  /// [email] is empty for someone who signs in with a number only.
   final String userId, fullName, email;
+
+  /// Ten digits to sign in with.
+  final String? phone;
+
+  /// Nobody used [phone] for 90 days: it opens nothing until saved again.
+  final bool phoneRests;
   final TeamRole role;
   final bool invited;
   const TeamMember({
     required this.userId,
     required this.fullName,
-    required this.email,
+    this.email = '',
+    this.phone,
+    this.phoneRests = false,
     required this.role,
     this.invited = false,
   });
@@ -206,7 +341,18 @@ class TeamMember {
     userId: userId,
     fullName: fullName,
     email: email,
+    phone: phone,
+    phoneRests: phoneRests,
     role: r,
+    invited: invited,
+  );
+
+  TeamMember withPhone(String? number) => TeamMember(
+    userId: userId,
+    fullName: fullName,
+    email: email,
+    phone: number,
+    role: role,
     invited: invited,
   );
 }

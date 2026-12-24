@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../auth/google_login.dart';
+import '../auth/number_proof.dart';
+import '../auth/phone_login.dart';
 import '../config/app_config.dart';
 import '../data/sample_store.dart';
 import '../../shared/widgets/async_load.dart' show together;
+import '../push/app_push.dart';
 import '../models/industry_models.dart' show TeamRole;
 import '../models/profile_model.dart';
 import '../repositories/backend_call.dart';
@@ -23,17 +27,75 @@ class AuthService {
     if (email.isEmpty || password.isEmpty) {
       return AuthResult.failure('Enter your email and password.');
     }
-    if (AppConfig.useSampleData) {
-      SampleStore.instance.seed();
-      profile.value = SampleStore.instance.profile;
-      return AuthResult.success(null, SampleStore.instance.profile!);
-    }
+    if (AppConfig.useSampleData) return _enterSample();
     return _attempt(() async {
       final res = await _client.auth
           .signInWithPassword(email: email, password: password)
           .timeout(kNetworkTimeout);
       return _enter(res.user!);
     });
+  }
+
+  static AuthResult _enterSample() {
+    SampleStore.instance.seed();
+    profile.value = SampleStore.instance.profile;
+    return AuthResult.success(null, SampleStore.instance.profile!);
+  }
+
+  // ── With a mobile number ──────────────────────────────────
+  static final _phone = PhoneLogin(
+    (body) => backendCall(
+      () async => Map<String, dynamic>.from(
+        (await _client.functions.invoke('phone_login', body: body)).data as Map,
+      ),
+    ),
+    FirebaseNumberProof(),
+  );
+
+  /// The code, once the phone has read it from the SMS by itself.
+  static ValueListenable<String?> get readCode => _phone.read;
+
+  /// Sends a code by SMS. Returns what went wrong, or null.
+  static Future<String?> sendPhoneCode(String number) async {
+    if (AppConfig.useSampleData) return null;
+    try {
+      await _phone.send(number);
+      return null;
+    } catch (e) {
+      return e is LoginProblem ? e.message : errorMessage(e);
+    }
+  }
+
+  static Future<AuthResult> signInWithPhone(String code) async {
+    if (AppConfig.useSampleData) return _enterSample();
+    return _attempt(() async {
+      final hash = await _phone.open(code);
+      final res = await _client.auth
+          .verifyOTP(type: OtpType.magiclink, tokenHash: hash)
+          .timeout(kNetworkTimeout);
+      await _phone.done();
+      return _enter(res.user!);
+    });
+  }
+
+  // ── With Google ───────────────────────────────────────────
+  /// Null when the person closed the list of accounts.
+  static Future<AuthResult?> signInWithGoogle() async {
+    if (AppConfig.useSampleData) return _enterSample();
+    GoogleProof? google;
+    final result = await _attempt(() async {
+      google = await chooseGoogleAccount();
+      if (google == null) return AuthResult.failure('');
+      final res = await _client.auth
+          .signInWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: google!.idToken,
+            nonce: google!.nonce,
+          )
+          .timeout(kNetworkTimeout);
+      return _enter(res.user!);
+    });
+    return google == null && result.error == '' ? null : result;
   }
 
   static Future<AuthResult> _attempt(
@@ -45,6 +107,8 @@ class AuthService {
       return AuthResult.failure(errorMessage(TimeoutException(null)));
     } on AuthException catch (e) {
       return AuthResult.failure(_mapAuthError(e));
+    } on LoginProblem catch (e) {
+      return AuthResult.failure(e.message);
     } catch (e) {
       return AuthResult.failure(errorMessage(e));
     }
@@ -71,6 +135,7 @@ class AuthService {
       SampleStore.instance.signOut();
       return;
     }
+    await appPush.stop();
     await SessionService.clear();
     try {
       // This phone only; the person may use another one too.
@@ -128,16 +193,56 @@ class AuthService {
             'p_profile': {
               'full_name': changed.fullName,
               'phone': changed.phone,
-              'street': changed.street,
-              'city': changed.city,
-              'state': changed.state,
-              'pincode': changed.pincode,
             },
           },
         ),
       );
     }
     profile.value = changed;
+  }
+
+  /// The billing details of the company. Only its owner may save them. The
+  /// server answers with what is still missing.
+  static Future<ProfileModel> saveCompany(CompanyProfile company) async {
+    final saved = AppConfig.useSampleData
+        ? company
+        : CompanyProfile.fromJson(
+            _map(
+              await backendCall(
+                () => _client.rpc<dynamic>(
+                  'save_company_profile',
+                  params: {'p_profile': company.toJson()},
+                ),
+              ),
+            ),
+          );
+    return _putCompany(saved);
+  }
+
+  /// Asks again while the profile is not complete: the owner may have filled
+  /// it in on another phone.
+  static Future<void> refreshCompany() async {
+    final now = profile.value;
+    if (AppConfig.useSampleData || now == null || now.company.isComplete) {
+      return;
+    }
+    _putCompany(await _loadCompany());
+  }
+
+  static Future<CompanyProfile> _loadCompany() async => CompanyProfile.fromJson(
+    _map(await backendCall(() => _client.rpc<dynamic>('get_company_profile'))),
+  );
+
+  static Map<String, dynamic> _map(Object? json) =>
+      Map<String, dynamic>.from(json as Map);
+
+  static ProfileModel _putCompany(CompanyProfile company) {
+    final before = AppConfig.useSampleData
+        ? SampleStore.instance.profile!
+        : profile.value!;
+    final changed = before.change(company: company);
+    if (AppConfig.useSampleData) SampleStore.instance.profile = changed;
+    return profile.value = changed;
   }
 
   /// Null when nobody is signed in. Throws when the server cannot be reached.
@@ -169,21 +274,22 @@ class AuthService {
         'NOT_ALLOWED',
         company?['kind'] == 'transporter'
             ? 'This login is for transporters and drivers. Please use the '
-                  'FLEET1 Partner app.'
+                  'Fleet1 Partner app.'
             : 'This login is not part of an active company. Please contact '
                   'FLEET1.',
       );
     }
-    return ProfileModel.fromJson({
-      ...details,
-      'role': 'manufacturer',
-      'company_name': company!['name'],
-    }, teamRole: TeamRole.values.byName(member!['role'] as String));
+    return ProfileModel.fromJson(
+      {...details, 'role': 'manufacturer', 'company_name': company!['name']},
+      teamRole: TeamRole.values.byName(member!['role'] as String),
+      company: await _loadCompany(),
+    );
   }
 
   static String _mapAuthError(AuthException e) => switch (e.code) {
     'invalid_credentials' => 'Incorrect email or password.',
     'otp_expired' => 'This code is wrong or has expired. Ask for a new one.',
+    'signup_disabled' => noGoogleLogin,
     'same_password' => 'Choose a password you have not used before.',
     'weak_password' => 'Choose a longer password, at least 8 characters.',
     'over_email_send_rate_limit' ||

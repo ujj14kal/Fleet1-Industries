@@ -8,7 +8,8 @@ import '../models/price_quote.dart';
 class RateCard {
   RateCard._();
 
-  static const int gstPercent = 5;
+  /// FLEET1 charges no GST. The server has the real switch.
+  static const int gstPercent = 0;
 
   /// Full truck: rupees per km, by truck capacity (kg).
   static const Map<int, int> ftlPerKm = {

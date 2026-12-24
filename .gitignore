@@ -46,3 +46,7 @@ app.*.map.json
 
 # The Google Maps key of this computer (see docs/BACKEND_TODO.md)
 /maps.json
+
+# The Google and Firebase project of phone and Google sign-in
+/login.json
+google-services.json

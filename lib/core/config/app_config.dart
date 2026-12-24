@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'login_config.dart';
+
 /// App-wide switches.
 class AppConfig {
   AppConfig._();
@@ -18,4 +20,8 @@ class AppConfig {
   static bool get hasGoogleMap =>
       const String.fromEnvironment('GOOGLE_MAPS_ANDROID_KEY') != '' &&
       defaultTargetPlatform == TargetPlatform.android;
+
+  /// The sample version shows every way to sign in.
+  static bool get hasPhoneLogin => useSampleData || LoginConfig.hasPhone;
+  static bool get hasGoogleLogin => useSampleData || LoginConfig.hasGoogle;
 }

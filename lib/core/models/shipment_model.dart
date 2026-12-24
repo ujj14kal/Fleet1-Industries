@@ -24,8 +24,12 @@ class ShipmentModel {
   final String? currentLocation;
   final String? pickupContactName;
   final String? pickupContactPhone;
-  final String? pickupInstructions;
+  final String? pickupInstructions, receiverInstructions;
   final DateTime? pickupDate;
+
+  /// In whole rupees, for the e-way bill and any claim.
+  final int? goodsValue;
+  final String? ewayBill;
   final String? packagingType;
   final PriceQuote? quote;
   final String? truckNumber;
@@ -62,7 +66,10 @@ class ShipmentModel {
     this.pickupContactName,
     this.pickupContactPhone,
     this.pickupInstructions,
+    this.receiverInstructions,
     this.pickupDate,
+    this.goodsValue,
+    this.ewayBill,
     this.packagingType,
     this.quote,
     this.truckNumber,
@@ -99,8 +106,11 @@ class ShipmentModel {
     pickupContactName: json['pickup_contact_name'] as String?,
     pickupContactPhone: json['pickup_contact_phone'] as String?,
     pickupInstructions: json['pickup_instructions'] as String?,
+    receiverInstructions: json['receiver_instructions'] as String?,
     pickupDate: DateTime.tryParse(json['pickup_date']?.toString() ?? ''),
     packagingType: json['packaging_type'] as String?,
+    goodsValue: (json['goods_value'] as num?)?.toInt(),
+    ewayBill: json['eway_bill'] as String?,
     quote: json['price_quote'] == null
         ? null
         : PriceQuote.fromJson(

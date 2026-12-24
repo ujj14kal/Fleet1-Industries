@@ -62,6 +62,7 @@ void main() {
       '/m/locations',
       '/m/team',
       '/m/billing',
+      '/m/quotation',
       '/m/notifications',
     ])
       r: () => r,
@@ -73,6 +74,7 @@ void main() {
       return '/m/shipment/${s.id}/proof';
     },
     'invoice': () => '/m/invoice/${store.invoices.first.id}',
+    'pay': () => '/m/pay?bills=${store.invoices.map((i) => i.id).join(',')}',
   };
 
   for (final (width, height, letters) in [

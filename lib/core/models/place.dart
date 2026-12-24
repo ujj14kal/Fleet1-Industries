@@ -2,19 +2,37 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import 'industry_models.dart';
+
 /// One line of Google's address suggestions.
 class PlaceMatch {
   final String id, title, detail;
   const PlaceMatch(this.id, this.title, this.detail);
 }
 
-/// The chosen place, ready for the address fields. The user can still edit it.
+/// The chosen place, ready for the form.
 class PickedPlace {
-  final String address, pincode;
+  /// Google's ID of the place. Navigation uses it to find the exact spot.
+  final String placeId;
+  final String address;
 
-  /// One of FLEET1's cities, or null when the place is outside them.
+  /// Empty when Google does not know it.
+  final String pincode;
+
+  /// The town or city, by FLEET1's name for it when it has one.
   final String? city;
-  const PickedPlace({required this.address, required this.pincode, this.city});
+  final String? state;
+
+  /// The company's saved location it came from, with the person to contact.
+  final SavedLocation? saved;
+  const PickedPlace({
+    required this.placeId,
+    required this.address,
+    required this.pincode,
+    this.city,
+    this.state,
+    this.saved,
+  });
 }
 
 /// The road from pickup to delivery. Google's terms do not allow saving it, so

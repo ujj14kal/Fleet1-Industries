@@ -5,9 +5,12 @@ import '../../shared/constants/cities.dart';
 import '../data/sample_roads.dart';
 import '../data/sample_store.dart';
 import '../models/industry_models.dart';
+import '../models/payment_models.dart';
 import '../models/place.dart';
+import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import '../services/location_book_service.dart';
+import '../services/pdf_service.dart';
 import '../services/pricing_service.dart';
 import 'industry_repository.dart';
 
@@ -159,10 +162,8 @@ class SampleIndustryRepository implements IndustryRepository {
                 s.createdAt.month == now.month,
           )
           .fold(0, (sum, s) => sum + (s.quote?.total ?? 0)),
-      toPay: open.fold(0, (sum, i) => sum + i.total),
-      overdue: open
-          .where((i) => i.isOverdue)
-          .fold(0, (sum, i) => sum + i.total),
+      toPay: open.fold(0, (sum, i) => sum + i.left),
+      overdue: open.where((i) => i.isOverdue).fold(0, (sum, i) => sum + i.left),
     );
   }
 
@@ -177,6 +178,14 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<List<PackageTag>> getTags(String shipmentId) async =>
       List.of(_store.tags[shipmentId] ?? const []);
+
+  @override
+  Future<void> savePushPhone(String token) async {}
+  @override
+  Future<void> forgetPushPhone(String token) async {}
+
+  @override
+  Future<DeliveryCode?> getDeliveryCode(String shipmentId) async => null;
 
   @override
   Future<DeliveryProof?> getProof(String shipmentId) async =>
@@ -235,8 +244,13 @@ class SampleIndustryRepository implements IndustryRepository {
   ];
 
   @override
-  Future<PickedPlace> getPlace(String id, String session) async =>
-      PickedPlace(address: '1 Sample Road', pincode: '110001', city: id);
+  Future<PickedPlace> getPlace(String id, String session) async => PickedPlace(
+    placeId: id,
+    address: '1 Sample Road',
+    pincode: '110001',
+    city: id,
+    state: kCities[id]?.state,
+  );
 
   @override
   Future<RoadRoute> roadRoute(String shipmentId) async {
@@ -291,12 +305,86 @@ class SampleIndustryRepository implements IndustryRepository {
   Future<Invoice?> getInvoiceForShipment(String shipmentId) async =>
       _store.invoices.where((i) => i.shipmentId == shipmentId).firstOrNull;
 
-  /// Marks the sample invoice paid. No money moves.
   @override
-  Future<Payment> payInvoice(String invoiceId, String method) async {
-    final payment = _store.pay(invoiceId, method);
+  Future<CompanyQuotation?> getQuotation() async => _store.quotation;
+
+  @override
+  Future<Uint8List> quotationPdf(String path) =>
+      PdfService.sampleQuotation(_store.quotation!);
+
+  List<Invoice> _bills(List<String> ids) => ids.toSet().map((id) {
+    final found = _store.invoices.where((i) => i.id == id).firstOrNull;
+    return found ??
+        (throw const RepositoryException('NOT_FOUND', 'Bill not found.'));
+  }).toList();
+
+  @override
+  Future<PaymentDetails> paymentDetails(List<String> invoiceIds) async {
+    final bills = _bills(invoiceIds);
+    final set = bills.map((b) => b.id).toList()..sort();
+    return PaymentDetails(
+      bank: _store.bank,
+      reference: _store.references.putIfAbsent(
+        set.join(' '),
+        () => 'F1SAMPLE${_store.references.length + 101}',
+      ),
+      amount: bills.fold(0, (sum, b) => sum + b.left),
+      canReport: _store.profile?.isOwner ?? true,
+      bills: [
+        for (final b in bills)
+          BillToPay(
+            id: b.id,
+            number: b.number,
+            shipmentCode: b.shipmentCode,
+            total: b.total,
+            left: b.left,
+          ),
+      ],
+      claims: [
+        for (final (ids, claim) in _store.claims.reversed)
+          if (ids.any(set.contains)) claim,
+      ],
+    );
+  }
+
+  /// Nobody checks a sample payment, so the bill stays "being checked".
+  @override
+  Future<void> reportPayment(
+    List<String> invoiceIds, {
+    required String utr,
+    required int amount,
+    required String key,
+  }) async {
+    final bills = _bills(invoiceIds);
+    if (_store.claims.any((c) => c.$2.id == key)) return;
+    if (bills.every((b) => b.isPaid)) {
+      throw const RepositoryException(
+        'INVALID_STATUS',
+        'This is already paid.',
+      );
+    }
+    if (_store.claims.any((c) => c.$2.utr == utr)) {
+      throw const RepositoryException(
+        'INVALID_STATUS',
+        'You already gave this bank reference.',
+      );
+    }
+    final now = DateTime.now();
+    _store.claims.add((
+      [for (final b in bills) b.id],
+      PaymentClaim(
+        id: key,
+        utr: utr,
+        amount: amount,
+        status: ClaimStatus.checking,
+        createdAt: now,
+      ),
+    ));
+    for (final b in bills.where((b) => !b.isPaid)) {
+      _store.invoices[_store.invoices.indexWhere((i) => i.id == b.id)] = b
+          .change(checkingSince: now);
+    }
     _changed();
-    return payment;
   }
 
   // ── Notifications ────────────────────────────────────────
@@ -342,26 +430,40 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<void> inviteMember({
     required String email,
+    String phone = '',
     required String fullName,
     required TeamRole role,
     required String key,
   }) async {
     final address = email.trim().toLowerCase();
-    if (_store.members.any((m) => m.email == address)) {
+    if (address.isNotEmpty && _store.members.any((m) => m.email == address)) {
       throw const RepositoryException(
         'INVALID_INPUT',
         'This person is already in your team.',
       );
     }
+    _freeNumber(phone);
     _store.members.add(
       TeamMember(
         userId: _store.newId('member'),
         fullName: fullName.trim(),
         email: address,
+        phone: phone.isEmpty ? null : phone,
         role: role,
         invited: true,
       ),
     );
+  }
+
+  void _freeNumber(String? phone, {String? exceptFor}) {
+    if (_store.members.any(
+      (m) => m.phone != null && m.phone == phone && m.userId != exceptFor,
+    )) {
+      throw const RepositoryException(
+        'INVALID_INPUT',
+        'This mobile number already belongs to another login.',
+      );
+    }
   }
 
   int _find(String userId) {
@@ -388,7 +490,21 @@ class SampleIndustryRepository implements IndustryRepository {
   Future<void> setMemberRole(String userId, TeamRole role, String key) async {
     final i = _find(userId);
     if (role != TeamRole.owner) _keepAnOwner(_store.members[i]);
+    if (role == TeamRole.owner && _store.members[i].email.isEmpty) {
+      throw const RepositoryException(
+        'INVALID_INPUT',
+        'An owner needs an email address, because bills are sent there. '
+            'Remove this person and add them again with an email.',
+      );
+    }
     _store.members[i] = _store.members[i].withRole(role);
+  }
+
+  @override
+  Future<void> setMemberPhone(String userId, String? phone, String key) async {
+    final i = _find(userId);
+    _freeNumber(phone, exceptFor: userId);
+    _store.members[i] = _store.members[i].withPhone(phone);
   }
 
   @override

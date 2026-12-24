@@ -22,6 +22,9 @@ class PriceQuote {
   int get subtotal => freight + handling;
   int get total => subtotal + (reverseCharge ? 0 : gst);
 
+  /// FLEET1 charges no GST now. The server decides, and old bookings keep theirs.
+  bool get hasGst => gst > 0 || gstPercent > 0;
+
   String get gstLabel =>
       'GST ($gstPercent%)${reverseCharge ? ', paid by you directly' : ''}';
 
