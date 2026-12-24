@@ -64,6 +64,7 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
     NoticeFilter.tracking: 'Tracking',
     NoticeFilter.delivery: 'Deliveries',
     NoticeFilter.billing: 'Billing',
+    NoticeFilter.support: 'Support',
   };
 
   static const _icons = {

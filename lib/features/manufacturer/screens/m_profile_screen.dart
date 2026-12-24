@@ -188,8 +188,8 @@ class _MProfileTabState extends State<MProfileTab> {
             _open(
               F1Icons.settings,
               'Help and support',
-              kSupportEmail,
-              () => writeEmail(context, kSupportEmail),
+              'Ask FLEET1, and read the answers',
+              () => context.push('/m/support'),
             ),
             _open(
               F1Icons.settings,

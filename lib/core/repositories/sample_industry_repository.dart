@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import '../../features/support/support.dart';
 import '../../shared/constants/cities.dart';
 import '../data/sample_roads.dart';
 import '../data/sample_store.dart';
@@ -22,6 +23,9 @@ class SampleIndustryRepository implements IndustryRepository {
 
   final _quotes = <String, (BookingQuote, Map<String, dynamic>)>{};
   final _done = <String, ShipmentModel>{};
+
+  @override
+  final SampleSupport support = SampleSupport();
 
   void _changed() => industryDataChanged.value++;
 

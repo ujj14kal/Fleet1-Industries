@@ -1,0 +1,268 @@
+import 'dart:math';
+
+/// Help inside the app: what people ask FLEET1, and the answers. FLEET1 answers
+/// on the Support page of its admin portal. The files in this folder are the
+/// same in both apps: change them in both.
+enum SupportTopic {
+  booking('Shipment'),
+  payment('Bill or payment'),
+  account('Login or account'),
+  app('App problem'),
+  other('Something else');
+
+  final String label;
+  const SupportTopic(this.label);
+
+  static SupportTopic parse(Object? name) =>
+      values.firstWhere((t) => t.name == name, orElse: () => other);
+}
+
+enum SupportStatus {
+  open('Waiting for FLEET1'),
+  answered('Answered'),
+  solved('Solved');
+
+  final String label;
+  const SupportStatus(this.label);
+
+  static SupportStatus parse(Object? name) =>
+      values.firstWhere((s) => s.name == name, orElse: () => open);
+}
+
+class SupportMessage {
+  final String id, body;
+  final bool fromFleet1;
+  final DateTime at;
+  const SupportMessage(this.id, this.body, this.at, {required this.fromFleet1});
+
+  factory SupportMessage.fromJson(Map<String, dynamic> j) => SupportMessage(
+    j['id'] as String,
+    j['body'] as String,
+    DateTime.parse(j['created_at'] as String),
+    fromFleet1: j['from_fleet1'] as bool,
+  );
+}
+
+class SupportRequest {
+  /// [code] is what people say on the phone: `HELP-1A2B3C4D`.
+  final String id, code, lastMessage;
+  final SupportTopic topic;
+  final SupportStatus status;
+  final DateTime lastMessageAt;
+  final String? shipmentId, shipmentCode;
+
+  /// Oldest first. Empty in a list of requests.
+  final List<SupportMessage> messages;
+
+  const SupportRequest({
+    required this.id,
+    required this.code,
+    required this.topic,
+    required this.status,
+    required this.lastMessage,
+    required this.lastMessageAt,
+    this.shipmentId,
+    this.shipmentCode,
+    this.messages = const [],
+  });
+
+  factory SupportRequest.fromJson(Map<String, dynamic> j) => SupportRequest(
+    id: j['id'] as String,
+    code: j['code'] as String,
+    topic: SupportTopic.parse(j['topic']),
+    status: SupportStatus.parse(j['status']),
+    lastMessage: j['last_message'] as String,
+    lastMessageAt: DateTime.parse(j['last_message_at'] as String),
+    shipmentId: j['shipment_id'] as String?,
+    shipmentCode: j['shipment_code'] as String?,
+    messages: [
+      for (final m in j['messages'] as List? ?? const [])
+        SupportMessage.fromJson(Map<String, dynamic>.from(m as Map)),
+    ],
+  );
+}
+
+const kSupportPage = 20;
+
+/// Every write takes a `key`. Sending again with the same key does it once.
+abstract interface class SupportDesk {
+  /// The person's own requests, newest first, continuing after [after].
+  Future<List<SupportRequest>> list({SupportRequest? after});
+  Future<SupportRequest> get(String id);
+  Future<SupportRequest> open(
+    SupportTopic topic,
+    String message, {
+    String? shipmentId,
+    required String key,
+  });
+  Future<SupportRequest> send(String id, String message, {required String key});
+  Future<SupportRequest> solve(String id, {required String key});
+}
+
+/// Calls the server's functions, through the app's own way of calling them.
+class ServerSupport implements SupportDesk {
+  final Future<dynamic> Function(String name, [Map<String, dynamic>? params])
+  _rpc;
+  const ServerSupport(this._rpc);
+
+  static SupportRequest _read(dynamic row) =>
+      SupportRequest.fromJson(Map<String, dynamic>.from(row as Map));
+
+  @override
+  Future<List<SupportRequest>> list({SupportRequest? after}) async => [
+    for (final row
+        in await _rpc('list_support_requests', {
+              'p_before': after?.lastMessageAt.toUtc().toIso8601String(),
+              'p_before_id': after?.id,
+              'p_limit': kSupportPage,
+            })
+            as List)
+      _read(row),
+  ];
+
+  @override
+  Future<SupportRequest> get(String id) async =>
+      _read(await _rpc('get_support_request', {'p_id': id}));
+
+  @override
+  Future<SupportRequest> open(
+    SupportTopic topic,
+    String message, {
+    String? shipmentId,
+    required String key,
+  }) async => _read(
+    await _rpc('open_support_request', {
+      'p_topic': topic.name,
+      'p_message': message,
+      'p_shipment_id': shipmentId,
+      'p_key': key,
+    }),
+  );
+
+  @override
+  Future<SupportRequest> send(
+    String id,
+    String message, {
+    required String key,
+  }) async => _read(
+    await _rpc('send_support_message', {
+      'p_request_id': id,
+      'p_message': message,
+      'p_key': key,
+    }),
+  );
+
+  @override
+  Future<SupportRequest> solve(String id, {required String key}) async => _read(
+    await _rpc('set_support_solved', {
+      'p_request_id': id,
+      'p_solved': true,
+      'p_key': key,
+    }),
+  );
+}
+
+/// Stands in for the server in sample mode. Forgets everything on restart.
+class SampleSupport implements SupportDesk {
+  /// Runs before every call, so that sample mode can be slow or offline.
+  final Future<void> Function()? reach;
+  SampleSupport({this.reach});
+
+  final _all = <String, SupportRequest>{};
+  final _done = <String, String>{};
+
+  SupportRequest _find(String id) =>
+      _all[id] ?? (throw StateError('Request not found.'));
+
+  Future<SupportRequest> _once(
+    String key,
+    SupportRequest Function() work,
+  ) async {
+    await reach?.call();
+    if (_done[key] case final id?) return _find(id);
+    final r = work();
+    _all[r.id] = r;
+    _done[key] = r.id;
+    return r;
+  }
+
+  SupportRequest _with(
+    SupportRequest r,
+    SupportStatus status, [
+    String? body,
+    bool fromFleet1 = false,
+  ]) => SupportRequest(
+    id: r.id,
+    code: r.code,
+    topic: r.topic,
+    status: status,
+    shipmentId: r.shipmentId,
+    shipmentCode: r.shipmentCode,
+    lastMessage: body ?? r.lastMessage,
+    lastMessageAt: body == null ? r.lastMessageAt : DateTime.now(),
+    messages: [
+      ...r.messages,
+      if (body != null)
+        SupportMessage(
+          '${r.id}-${r.messages.length}',
+          body,
+          DateTime.now(),
+          fromFleet1: fromFleet1,
+        ),
+    ],
+  );
+
+  /// For tests: what FLEET1 would write in the portal.
+  void answer(String id, String body) =>
+      _all[id] = _with(_find(id), SupportStatus.answered, body, true);
+
+  @override
+  Future<List<SupportRequest>> list({SupportRequest? after}) async {
+    await reach?.call();
+    final all = _all.values.toList()
+      ..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
+    final from = after == null ? 0 : all.indexWhere((r) => r.id == after.id);
+    return all.skip(after == null ? 0 : from + 1).take(kSupportPage).toList();
+  }
+
+  @override
+  Future<SupportRequest> get(String id) async {
+    await reach?.call();
+    return _find(id);
+  }
+
+  @override
+  Future<SupportRequest> open(
+    SupportTopic topic,
+    String message, {
+    String? shipmentId,
+    required String key,
+  }) => _once(key, () {
+    final n = '${Random().nextInt(1 << 32).toRadixString(16)}${_all.length}';
+    return _with(
+      SupportRequest(
+        id: 'sample-help-$n',
+        code: 'HELP-${n.toUpperCase()}',
+        topic: topic,
+        status: SupportStatus.open,
+        lastMessage: message,
+        lastMessageAt: DateTime.now(),
+        shipmentId: shipmentId,
+        shipmentCode: shipmentId == null ? null : 'your shipment',
+      ),
+      SupportStatus.open,
+      message,
+    );
+  });
+
+  @override
+  Future<SupportRequest> send(
+    String id,
+    String message, {
+    required String key,
+  }) => _once(key, () => _with(_find(id), SupportStatus.open, message));
+
+  @override
+  Future<SupportRequest> solve(String id, {required String key}) =>
+      _once(key, () => _with(_find(id), SupportStatus.solved));
+}

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:latlong2/latlong.dart';
 
+import '../../features/support/support.dart';
 import '../config/app_config.dart';
 import '../models/industry_models.dart';
 import '../models/payment_models.dart';
@@ -43,8 +44,8 @@ enum ShipmentGroup { all, active, delivered, cancelled }
 
 enum InvoiceFilter { all, unpaid, overdue, paid }
 
-/// The last four are the kinds of notification, named as the server names them.
-enum NoticeFilter { all, unread, booking, tracking, delivery, billing }
+/// The last five are the kinds of notification, named as the server names them.
+enum NoticeFilter { all, unread, booking, tracking, delivery, billing, support }
 
 /// The price the server is offering, valid until [expiresAt].
 class BookingQuote {
@@ -92,6 +93,9 @@ String errorMessage(Object error) => error is RepositoryException
     : 'Could not reach FLEET1. Check your internet and try again.';
 
 abstract interface class IndustryRepository {
+  /// Questions to FLEET1 and the answers.
+  SupportDesk get support;
+
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking);
 
   /// [key] is made once per booking and reused on every retry, so a double

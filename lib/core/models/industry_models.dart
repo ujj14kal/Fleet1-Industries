@@ -287,7 +287,7 @@ class Payment {
 class AppNotification {
   final String id, title, body;
 
-  /// 'booking', 'tracking', 'delivery' or 'billing'.
+  /// 'booking', 'tracking', 'delivery', 'billing' or 'support'.
   final String type;
   final DateTime createdAt;
 

@@ -10,6 +10,7 @@ import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/pdf_service.dart';
 import '../../../design/design.dart';
+import '../../support/support_screens.dart' show askAboutShipment;
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
@@ -285,6 +286,11 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             onTap: _invoice == null
                 ? null
                 : () => context.push('/m/invoice/${_invoice!.id}'),
+          ),
+          F1Row(
+            title: 'Get help with this shipment',
+            sub: 'FLEET1 answers in this app',
+            onTap: () => askAboutShipment(context, '/m', s.id, s.displayCode),
           ),
         ]),
         _section('Pickup and delivery', [

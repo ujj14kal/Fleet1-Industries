@@ -17,7 +17,10 @@ import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/intro_screen.dart';
+import '../../features/support/support_screens.dart';
 import '../models/shipment_model.dart';
+import '../repositories/industry_repository.dart';
+import '../repositories/request_key.dart';
 import '../services/auth_service.dart';
 
 final rootKey = GlobalKey<NavigatorState>();
@@ -81,6 +84,17 @@ final appRouter = GoRouter(
               MDeliveryProofScreen(shipmentId: state.pathParameters['id']!),
         ),
       ],
+    ),
+
+    ...supportRoutes(
+      '/m',
+      (_) => SupportKit(
+        desk: industryRepository.support,
+        home: '/m',
+        newKey: newRequestKey,
+        errorText: errorMessage,
+        fresh: industryDataChanged,
+      ),
     ),
 
     // ── Manufacturer shell with bottom nav ────────────────

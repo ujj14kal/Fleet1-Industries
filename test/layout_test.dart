@@ -64,6 +64,8 @@ void main() {
       '/m/billing',
       '/m/quotation',
       '/m/notifications',
+      '/m/support',
+      '/m/support/new',
     ])
       r: () => r,
     'details': () => '/m/shipment/${addLong('in_transit_to_transporter').id}',

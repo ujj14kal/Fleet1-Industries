@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/support/support.dart';
 import '../models/industry_models.dart';
 import '../models/payment_models.dart';
 import '../models/place.dart';
@@ -30,6 +31,9 @@ class SupabaseIndustryRepository implements IndustryRepository {
   static final _random = math.Random();
 
   static const _locationPage = 100, _mostLocations = 500;
+
+  @override
+  late final SupportDesk support = ServerSupport(_rpc);
 
   void _changed() => industryDataChanged.value++;
 
