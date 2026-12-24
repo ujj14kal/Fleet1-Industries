@@ -219,14 +219,35 @@ class AuthService {
     return _putCompany(saved);
   }
 
-  /// Asks again while the profile is not complete: the owner may have filled
-  /// it in on another phone.
+  /// A new name for the company. FLEET1, transporters and new bills see it too.
+  static Future<ProfileModel> renameCompany(String name, String key) async {
+    if (AppConfig.useSampleData) {
+      return profile.value = SampleStore.instance.profile = SampleStore
+          .instance
+          .profile!
+          .change(companyName: name);
+    }
+    final saved = _map(
+      await backendCall(
+        () => _client.rpc<dynamic>(
+          'rename_company',
+          params: {'p_name': name, 'p_key': key},
+        ),
+      ),
+    );
+    return profile.value = profile.value!.change(
+      companyName: saved['name'] as String,
+    );
+  }
+
+  /// Asks again: the owner may have changed it on another phone, or FLEET1 in
+  /// the office.
   static Future<void> refreshCompany() async {
     final now = profile.value;
-    if (AppConfig.useSampleData || now == null || now.company.isComplete) {
-      return;
-    }
-    _putCompany(await _loadCompany());
+    if (AppConfig.useSampleData || now == null) return;
+    final company = await _loadCompany();
+    // Someone else may have signed in meanwhile.
+    if (profile.value?.id == now.id) _putCompany(company);
   }
 
   static Future<CompanyProfile> _loadCompany() async => CompanyProfile.fromJson(
@@ -240,7 +261,7 @@ class AuthService {
     final before = AppConfig.useSampleData
         ? SampleStore.instance.profile!
         : profile.value!;
-    final changed = before.change(company: company);
+    final changed = before.change(companyName: company.name, company: company);
     if (AppConfig.useSampleData) SampleStore.instance.profile = changed;
     return profile.value = changed;
   }
@@ -274,7 +295,7 @@ class AuthService {
         'NOT_ALLOWED',
         company?['kind'] == 'transporter'
             ? 'This login is for transporters and drivers. Please use the '
-                  'Fleet1 Partner app.'
+                  'Fleet1 Network app.'
             : 'This login is not part of an active company. Please contact '
                   'FLEET1.',
       );

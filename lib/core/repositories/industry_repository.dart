@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import 'package:latlong2/latlong.dart';
 
 import '../config/app_config.dart';
 import '../models/industry_models.dart';
@@ -132,7 +133,13 @@ abstract interface class IndustryRepository {
   /// Google then charges them as one.
   Future<List<PlaceMatch>> searchPlaces(String text, String session);
   Future<PickedPlace> getPlace(String id, String session);
-  Future<RoadRoute> roadRoute(String shipmentId);
+
+  /// From pickup to delivery, or [fromTruck]: from where the truck is now to
+  /// its next stop.
+  Future<RoadRoute> roadRoute(String shipmentId, {bool fromTruck = false});
+
+  /// Where the truck has really driven for this shipment, oldest first.
+  Future<List<LatLng>> roadTaken(String shipmentId);
 
   /// [search] is part of the invoice number or booking ID.
   Future<PageOf<Invoice>> listInvoices({

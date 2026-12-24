@@ -95,7 +95,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     PackageInfo.setMockInitialValues(
-      appName: 'Fleet1',
+      appName: 'Fleet1 Logistics',
       packageName: 'test',
       version: '4.5.6',
       buildNumber: '1',
@@ -153,6 +153,11 @@ void main() {
       expect(find.textContaining('all 10 digits'), findsOneWidget);
       expect(store.profile!.fullName, 'Asha Verma');
 
+      // FLEET1 filled in the name. It can be changed, but not emptied.
+      await fill(tester, 'Company', ' ');
+      await tap(tester, button('Save changes'));
+      expect(find.text('Enter the name of your company.'), findsOneWidget);
+      await fill(tester, 'Company', 'New Factory');
       await fill(tester, 'Full name', 'Asha Rao ');
       await fill(tester, 'Phone', '9876543210');
       await fill(tester, 'City', 'Pune');
@@ -160,6 +165,7 @@ void main() {
       await tap(tester, button('Save changes'));
       expect(store.profile!.fullName, 'Asha Rao');
       expect(store.profile!.phone, '9876543210');
+      expect(store.profile!.companyName, 'New Factory');
       expect(store.profile!.company.pincode, '411001');
       expect(store.profile!.company.state, 'Delhi');
       expect(store.profile!.teamRole, TeamRole.owner);

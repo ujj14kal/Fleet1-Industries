@@ -433,6 +433,23 @@ void main() {
       'minutes': 1405,
     });
     final road = await repo.roadRoute('s1');
+    expect(jsonDecode(requests.last.body), {
+      'action': 'route',
+      'shipment_id': 's1',
+    });
+    await repo.roadRoute('s1', fromTruck: true);
+    expect(jsonDecode(requests.last.body), {
+      'action': 'route',
+      'shipment_id': 's1',
+      'live': true,
+    });
+    answer = (_) => json([
+      [28.46, 77],
+      [28.5, 77.1],
+    ]);
+    final taken = await repo.roadTaken('s1');
+    expect((taken.last.latitude, taken.last.longitude), (28.5, 77.1));
+    expect(requests.last.url.path, endsWith('/rpc/get_truck_trail'));
     expect(road.driveTime, '23 h 25 min');
     expect(
       [for (final p in road.points) (p.latitude, p.longitude)],

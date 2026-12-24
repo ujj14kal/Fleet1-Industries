@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:latlong2/latlong.dart';
+
 import '../../shared/constants/cities.dart';
 import '../data/sample_roads.dart';
 import '../data/sample_store.dart';
@@ -253,11 +255,17 @@ class SampleIndustryRepository implements IndustryRepository {
   );
 
   @override
-  Future<RoadRoute> roadRoute(String shipmentId) async {
+  Future<RoadRoute> roadRoute(
+    String shipmentId, {
+    bool fromTruck = false,
+  }) async {
     final s = await getShipment(shipmentId);
     return kSampleRoads['${s?.pickupCity}>${s?.receiverCity}'] ??
         (throw const RepositoryException('NOT_FOUND', 'No sample road route.'));
   }
+
+  @override
+  Future<List<LatLng>> roadTaken(String shipmentId) async => const [];
 
   // ── Billing ──────────────────────────────────────────────
   @override

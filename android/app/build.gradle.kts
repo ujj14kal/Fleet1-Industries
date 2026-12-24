@@ -1,4 +1,5 @@
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -24,6 +25,11 @@ val firebaseValues = mapOf(
     "project_id" to "FIREBASE_PROJECT_ID",
 )
 
+// The upload key for the Play Store. Only on the computer that makes the store version.
+val storeKey = Properties().apply {
+    rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     namespace = "com.example.fleet1_app"
     compileSdk = flutter.compileSdkVersion
@@ -35,8 +41,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.fleet1_app"
+        // The store version brings its final name in login-store.json, next to the Firebase
+        // values that belong to that name. Phones for testing keep the old one.
+        applicationId = defines["ANDROID_APP_ID"]?.takeIf { it.isNotEmpty() } ?: "com.example.fleet1_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -49,11 +56,30 @@ android {
         }
     }
 
+    signingConfigs {
+        if (storeKey.isNotEmpty()) {
+            create("store") {
+                storeFile = file(storeKey.getProperty("storeFile"))
+                storePassword = storeKey.getProperty("storePassword")
+                keyAlias = storeKey.getProperty("keyAlias")
+                keyPassword = storeKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Only a build with the final name is signed for the store. Test builds keep the
+            // debug key, so that they install over the version already on the phone.
+            val forStore = !defines["ANDROID_APP_ID"].isNullOrEmpty()
+            // Google Play never lets an app change its ID, so a typing mistake must stop here.
+            if (forStore && defines["ANDROID_APP_ID"] != "in.fleet1.logistics") {
+                throw GradleException("ANDROID_APP_ID must be in.fleet1.logistics.")
+            }
+            if (forStore && storeKey.isEmpty()) {
+                throw GradleException("android/key.properties is missing: the store version needs its upload key.")
+            }
+            signingConfig = signingConfigs.getByName(if (forStore) "store" else "debug")
         }
     }
 }

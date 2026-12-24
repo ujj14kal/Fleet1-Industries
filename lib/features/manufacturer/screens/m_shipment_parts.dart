@@ -191,6 +191,8 @@ class PanelSlice extends StatelessWidget {
 
 /// The place on the road in words, for the top of the details.
 String shipmentPlace(ShipmentModel s) => switch (F1Status.of(s.status)) {
+  _ when s.isComing => 'Truck is coming to ${s.pickupCity}',
+  _ when s.isAtPickup => 'Truck is at the pickup',
   F1Status.booked || F1Status.assigned => 'Waiting in ${s.pickupCity}',
   F1Status.pickedUp => 'Picked up in ${s.pickupCity}',
   F1Status.toHub => 'On the way to a hub',
@@ -206,11 +208,15 @@ List<F1Event> shipmentEvents(ShipmentModel s, List<StatusUpdate> updates) => [
     (
       time: shipmentTime(u.createdAt),
       date: shipmentDay(u.createdAt),
-      title: _eventName(u.status),
-      body: joinFilled([u.city, u.note], ' · '),
+      // The way to the pickup has no status of its own, only these words.
+      title: _isPickupTrip(u) ? u.note! : _eventName(u.status),
+      body: _isPickupTrip(u) ? u.city : joinFilled([u.city, u.note], ' · '),
       when: s.isActive && i == updates.length - 1 ? F1When.now : F1When.done,
     ),
 ];
+
+bool _isPickupTrip(StatusUpdate u) =>
+    u.status == 'assigned' && (u.note?.endsWith('the pickup') ?? false);
 
 String _eventName(String code) => switch (code) {
   'pending' => 'Booked',

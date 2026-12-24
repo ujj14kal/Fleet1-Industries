@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/models/profile_model.dart';
 import '../../../core/repositories/industry_repository.dart';
+import '../../../core/repositories/request_key.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../design/design.dart';
 import '../account/account_parts.dart';
@@ -80,6 +81,9 @@ class _EditProfileState extends State<_EditProfile> {
   Map<String, String> _errors = const {};
   bool _saving = false;
 
+  /// The same key for the same name, so that trying again saves it once.
+  final _renameKeys = <String, String>{};
+
   /// Only an owner may change what the bills say.
   bool get _owner => _old.isOwner;
 
@@ -114,6 +118,8 @@ class _EditProfileState extends State<_EditProfile> {
           !RegExp(r'^\d{10}$').hasMatch(phone))
         'phone': 'Enter all 10 digits of the phone number.',
       if (_owner) ...{
+        if (_company.text.trim().isEmpty)
+          'company': 'Enter the name of your company.',
         if (_address.text.trim().isEmpty)
           'address': 'Enter the address of your company.',
         if (_city.text.trim().isEmpty) 'city': 'Enter the city.',
@@ -145,6 +151,13 @@ class _EditProfileState extends State<_EditProfile> {
     try {
       await AuthService.updateProfile(saved);
       if (_owner) {
+        final name = _company.text.trim();
+        if (name != _old.companyName) {
+          await AuthService.renameCompany(
+            name,
+            _renameKeys[name] ??= newRequestKey(),
+          );
+        }
         // After the phone number, which counts for the company too.
         saved = await AuthService.saveCompany(
           CompanyProfile(
@@ -257,8 +270,11 @@ class _EditProfileState extends State<_EditProfile> {
       F1Field(
         label: 'Company',
         controller: _company,
-        readOnly: true,
-        hint: 'Only FLEET1 can change this.',
+        error: _errors['company'],
+        hint: 'FLEET1 and your new bills will use this name.',
+        maxLength: 200,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.next,
       ),
       gap,
       F1Field(

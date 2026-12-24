@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import 'industry_models.dart';
+import 'trip_road.dart';
 
 /// Where to draw the truck between two reports of its location. Reports come
 /// every few seconds; the eye wants one steady movement. The truck is drawn a
@@ -22,9 +23,6 @@ class TruckMotion {
 
   /// The first report, until a second one makes the truck move.
   TruckPosition? _first;
-
-  /// Nearer to the road than this, the truck is taken to be on it.
-  static const _onRoad = 60.0; // metres
 
   /// GPS wanders this much around a truck that stands still.
   static const _wander = 25.0; // metres
@@ -56,16 +54,16 @@ class TruckMotion {
       _start = now;
       return _place(p);
     }
-    final end = _snap(p.position);
-    final to = end?.point ?? p.position;
-    if (p.speedKmh < _slow && _metres(_path.last, to) < _wander) return;
+    final to = placeOnRoad(road, p.position)?.point ?? p.position;
+    if (p.speedKmh < _slow && metresBetween(_path.last, to) < _wander) return;
 
     _first = null;
     final from = at(now).position;
-    _path = _between(from, to, end);
+    // Along the road when both ends are on it, otherwise straight.
+    _path = alongRoad(road, from, to) ?? [from, to];
     _reached = [0];
     for (var i = 1; i < _path.length; i++) {
-      _reached.add(_reached.last + _metres(_path[i - 1], _path[i]));
+      _reached.add(_reached.last + metresBetween(_path[i - 1], _path[i]));
     }
     // A little longer than the time between reports, so the truck is still on
     // its way when the next one comes and never stops in between. After a long
@@ -83,7 +81,7 @@ class TruckMotion {
   }
 
   void _place(TruckPosition p) {
-    final on = _snap(p.position);
+    final on = placeOnRoad(road, p.position);
     _path = [on?.point ?? p.position];
     _reached = const [0];
     _heading = _goal =
@@ -112,7 +110,9 @@ class TruckMotion {
     // A very short step has no clear direction.
     if (step > 3) _goal = _bearing(a, b);
     return (
-      position: step == 0 ? b : _mix(a, b, (done - _reached[i - 1]) / step),
+      position: step == 0
+          ? b
+          : mixPlaces(a, b, (done - _reached[i - 1]) / step),
       heading: _turn(now),
     );
   }
@@ -131,73 +131,9 @@ class TruckMotion {
     return _heading ?? 0;
   }
 
-  /// Along the road when both ends are on it, otherwise straight.
-  List<LatLng> _between(LatLng from, LatLng to, _OnRoad? end) {
-    final start = end == null ? null : _snap(from);
-    if (start == null || end == null) return [from, to];
-    final forward =
-        start.after < end.after ||
-        (start.after == end.after && start.share <= end.share);
-    final corners = forward
-        ? road.sublist(start.after, end.after)
-        : road.sublist(end.after, start.after).reversed;
-    final path = [from, ...corners, to];
-    var length = 0.0;
-    for (var i = 1; i < path.length; i++) {
-      length += _metres(path[i - 1], path[i]);
-    }
-    // Roads that pass close to themselves can give a long way round.
-    return length > 3 * _metres(from, to) + 200 ? [from, to] : path;
-  }
-
-  /// The nearest place on the road, or null when the truck is not on it.
-  _OnRoad? _snap(LatLng p) {
-    _OnRoad? best;
-    var nearest = _onRoad * _onRoad;
-    final shrink = math.cos(p.latitudeInRad);
-    for (var i = 1; i < road.length; i++) {
-      final a = road[i - 1], b = road[i];
-      final ax = (a.longitude - p.longitude) * shrink * _perDegree;
-      final ay = (a.latitude - p.latitude) * _perDegree;
-      final dx = (b.longitude - a.longitude) * shrink * _perDegree;
-      final dy = (b.latitude - a.latitude) * _perDegree;
-      final square = dx * dx + dy * dy;
-      if (square == 0) continue;
-      final t = (-(ax * dx + ay * dy) / square).clamp(0.0, 1.0);
-      final gap = math.pow(ax + t * dx, 2) + math.pow(ay + t * dy, 2);
-      if (gap < nearest) {
-        nearest = gap.toDouble();
-        best = _OnRoad(_mix(a, b, t), i, t);
-      }
-    }
-    return best;
-  }
-
-  static const _perDegree = 111195.0; // metres
-
-  static LatLng _mix(LatLng a, LatLng b, double t) => LatLng(
-    a.latitude + (b.latitude - a.latitude) * t,
-    a.longitude + (b.longitude - a.longitude) * t,
-  );
-
-  /// Flat sums are exact enough for the few kilometres between two reports.
-  static double _metres(LatLng a, LatLng b) {
-    final x = (b.longitude - a.longitude) * math.cos(a.latitudeInRad);
-    final y = b.latitude - a.latitude;
-    return math.sqrt(x * x + y * y) * _perDegree;
-  }
-
   static double _bearing(LatLng a, LatLng b) {
     final x = (b.longitude - a.longitude) * math.cos(a.latitudeInRad);
     final y = b.latitude - a.latitude;
     return math.atan2(x, y) * 180 / math.pi % 360;
   }
-}
-
-/// A place on the road: between points [after] - 1 and [after] of its line.
-class _OnRoad {
-  final LatLng point;
-  final int after;
-  final double share;
-  const _OnRoad(this.point, this.after, this.share);
 }

@@ -28,7 +28,7 @@ Three ways: mobile number with a code by SMS, email with a password, and Google.
 - Firebase only proves who holds the number (`lib/core/auth/number_proof.dart`). The backend decides which login
   it opens.
 - The files in `lib/core/auth`, `lib/core/config/login_config.dart`, `lib/design/code_entry.dart` and
-  `lib/features/auth/{login_number,login_ways,phone_code_screen}.dart` are the same in Fleet1 Partner. Change both.
+  `lib/features/auth/{login_number,login_ways,phone_code_screen}.dart` are the same in Fleet1 Network. Change both.
 
 ## The company's quotation
 

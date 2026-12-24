@@ -9,6 +9,22 @@ const kSupportEmail = 'support@fleet1.in';
 /// New customers who want to join FLEET1.
 const kJoinEmail = 'info@fleet1.in';
 
+/// Google Play wants it inside the app too.
+Future<void> openPrivacyPolicy(BuildContext context) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(
+      Uri.https('www.fleet1.in', '/privacy.html'),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (_) {
+    // Falls through to the message below.
+  }
+  if (!opened && context.mounted) {
+    showMessage(context, 'Could not open a browser on this phone.');
+  }
+}
+
 /// Opens the phone's email app, or says the address when there is none.
 Future<void> writeEmail(BuildContext context, String address) async {
   var opened = false;

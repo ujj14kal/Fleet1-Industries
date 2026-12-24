@@ -191,6 +191,12 @@ class _MProfileTabState extends State<MProfileTab> {
               kSupportEmail,
               () => writeEmail(context, kSupportEmail),
             ),
+            _open(
+              F1Icons.settings,
+              'Privacy policy',
+              'What is stored, and why',
+              () => openPrivacyPolicy(context),
+            ),
           ],
         ),
         const SizedBox(height: 18),

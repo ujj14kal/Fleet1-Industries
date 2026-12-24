@@ -42,7 +42,7 @@ class Fleet1App extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Fleet1',
+      title: 'Fleet1 Logistics',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       routerConfig: appRouter,

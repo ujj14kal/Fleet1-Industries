@@ -27,6 +27,9 @@ class ShipmentModel {
   final String? pickupInstructions, receiverInstructions;
   final DateTime? pickupDate;
 
+  /// When the driver set off to the pickup, and when they got there.
+  final DateTime? pickupStartedAt, reachedPickupAt;
+
   /// In whole rupees, for the e-way bill and any claim.
   final int? goodsValue;
   final String? ewayBill;
@@ -68,6 +71,8 @@ class ShipmentModel {
     this.pickupInstructions,
     this.receiverInstructions,
     this.pickupDate,
+    this.pickupStartedAt,
+    this.reachedPickupAt,
     this.goodsValue,
     this.ewayBill,
     this.packagingType,
@@ -108,6 +113,12 @@ class ShipmentModel {
     pickupInstructions: json['pickup_instructions'] as String?,
     receiverInstructions: json['receiver_instructions'] as String?,
     pickupDate: DateTime.tryParse(json['pickup_date']?.toString() ?? ''),
+    pickupStartedAt: DateTime.tryParse(
+      json['pickup_started_at']?.toString() ?? '',
+    ),
+    reachedPickupAt: DateTime.tryParse(
+      json['reached_pickup_at']?.toString() ?? '',
+    ),
     packagingType: json['packaging_type'] as String?,
     goodsValue: (json['goods_value'] as num?)?.toInt(),
     ewayBill: json['eway_bill'] as String?,
@@ -133,14 +144,25 @@ class ShipmentModel {
 
   bool get isDelivered => status == 'delivered';
 
-  /// The truck is only shown on the map while it is carrying this shipment.
+  /// The truck is driving to the pickup.
+  bool get isComing =>
+      status == 'assigned' &&
+      pickupStartedAt != null &&
+      reachedPickupAt == null;
+
+  /// The truck stands at the pickup and is being loaded.
+  bool get isAtPickup => status == 'assigned' && reachedPickupAt != null;
+
+  /// The truck is only shown on the map while it works for this shipment.
   bool get isTrackable =>
       truckNumber != null &&
-      const {
-        'picked_up',
-        'in_transit_to_transporter',
-        'in_transit_to_receiver',
-      }.contains(status);
+      (isComing ||
+          isAtPickup ||
+          const {
+            'picked_up',
+            'in_transit_to_transporter',
+            'in_transit_to_receiver',
+          }.contains(status));
 
   String get loadTypeLabel {
     if (loadTypeRequired == 'part_load') return 'PTL';

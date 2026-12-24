@@ -11,18 +11,19 @@ import '../../core/constants/app_colors.dart';
 import '../../core/models/industry_models.dart';
 import '../../core/models/place.dart';
 import '../../core/models/shipment_model.dart';
+import '../../core/models/trip_road.dart';
 import '../../core/models/truck_motion.dart';
 import '../../core/repositories/industry_repository.dart';
 import '../../design/design.dart';
 import '../constants/cities.dart';
 import 'map_look.dart';
 
-/// The trip on Google Maps: pickup, delivery, the line between them and the
-/// truck's latest GPS position. Fills the space it is given.
+/// The trip on Google Maps: pickup, delivery, the truck's latest GPS position,
+/// the road it has really driven and the road still ahead. Fills the space it is given.
 class TruckMap extends StatefulWidget {
   final ShipmentModel shipment;
 
-  /// Null until a truck is carrying the shipment and its GPS has reported.
+  /// Null until a truck works for the shipment and its GPS has reported.
   final TruckPosition? truck;
 
   /// Parts of the map that other widgets cover. The trip and Google's logo stay
@@ -48,12 +49,17 @@ class _TruckMapState extends State<TruckMap>
   /// The road of a shipment does not change, so each is asked for once while
   /// the app is open. Google charges per request.
   static final _routes = <String, RoadRoute>{};
+
+  /// The truck's own roads, to the pickup and after it. Also kept, so opening
+  /// the map again does not ask Google again.
+  static final _roads = <(String, bool), TripRoad>{};
   static const _india = g.LatLng(22.5, 79);
 
   /// How near the map is when it follows the truck.
   static const _streets = 15.0;
 
   late RoadRoute? _route = _routes[widget.shipment.id];
+  late TripRoad _road = _findRoad();
   g.GoogleMapController? _map;
   MapPins? _pins;
   Size _size = Size.zero;
@@ -71,7 +77,8 @@ class _TruckMapState extends State<TruckMap>
   Duration _lastStep = Duration.zero;
   LatLng? _center;
 
-  /// Built once for each road: a long one has thousands of points.
+  /// Built only when a report or a road comes: a long one has thousands of
+  /// points.
   late Set<g.Polyline> _lines = _draw();
 
   @override
@@ -79,7 +86,7 @@ class _TruckMapState extends State<TruckMap>
     super.initState();
     _ticker = createTicker(_glide);
     if (!AppConfig.hasGoogleMap) return;
-    _motion.road = _route?.points ?? const [];
+    _useRoad();
     _report();
     MapPins.load().then((pins) {
       if (mounted) setState(() => _pins = pins);
@@ -90,6 +97,10 @@ class _TruckMapState extends State<TruckMap>
   @override
   void didUpdateWidget(covariant TruckMap old) {
     super.didUpdateWidget(old);
+    if (old.shipment.isComing != widget.shipment.isComing) {
+      _road = _findRoad();
+      _useRoad();
+    }
     if (AppConfig.hasGoogleMap && old.truck != widget.truck) {
       _report();
       if (old.truck == null && _view == _View.truck) _aim();
@@ -110,6 +121,52 @@ class _TruckMapState extends State<TruckMap>
     _motion.report(truck, _clock.elapsed);
     _drawn.value ??= _motion.at(_clock.elapsed);
     if (!_ticker.isActive && _motion.isMoving(_clock.elapsed)) _ticker.start();
+    if (_road.report(truck)) _loadTaken(_road);
+    _askRoad();
+    _useRoad();
+  }
+
+  TripRoad _findRoad() {
+    final s = widget.shipment;
+    return _roads[(s.id, s.isComing)] ??= TripRoad(toPickup: s.isComing)
+      ..planned = _route;
+  }
+
+  /// Puts the truck on the road it takes and draws what changed.
+  void _useRoad() {
+    final points = _road.now?.points ?? const <LatLng>[];
+    if (!identical(points, _motion.road)) _motion.road = points;
+    _lines = _draw();
+  }
+
+  Future<void> _loadTaken(TripRoad road) async {
+    try {
+      final taken = await industryRepository.roadTaken(widget.shipment.id);
+      road.taken = taken;
+      if (mounted) setState(_useRoad);
+    } catch (_) {
+      // Only the grey line is missing.
+    }
+  }
+
+  /// Asks for the truck's own road when it is not on the planned one. While the
+  /// planned one is still loading, nobody knows yet.
+  Future<void> _askRoad() async {
+    final road = _road, now = DateTime.now();
+    if (widget.shipment.isAtPickup || !road.wantsRoad(now)) return;
+    if (!road.toPickup && _route == null && !_noRoute) return;
+    road.asking(now);
+    try {
+      final own = await industryRepository.roadRoute(
+        widget.shipment.id,
+        fromTruck: true,
+      );
+      if (own.points.length < 2) return;
+      road.own = own;
+      if (mounted) setState(_useRoad);
+    } catch (_) {
+      // The planned road stays. The next reports ask again, minutes later.
+    }
   }
 
   void _glide(Duration _) {
@@ -151,15 +208,17 @@ class _TruckMapState extends State<TruckMap>
       _routes[widget.shipment.id] = route;
       if (!mounted) return;
       setState(() {
-        _route = route;
-        _motion.road = route.points;
+        _route = _road.planned = route;
+        _useRoad();
         if (widget.truck != null) _drawn.value = _motion.at(_clock.elapsed);
-        _lines = _draw();
       });
+      _askRoad();
       if (_view != _View.free) _aim();
     } catch (_) {
       // The pins and the truck are still useful without the road.
-      if (mounted) setState(() => _noRoute = true);
+      if (!mounted) return;
+      setState(() => _noRoute = true);
+      _askRoad();
     }
   }
 
@@ -181,7 +240,9 @@ class _TruckMapState extends State<TruckMap>
     final truck = _drawn.value?.position;
     final close = _view == _View.truck && truck != null;
     _center = close ? truck : null;
-    final all = close ? [truck] : [?_from, ?truck, ?_to, ...?_route?.points];
+    final all = close
+        ? [truck]
+        : [?_from, ?truck, ?_to, ...?_route?.points, ...?_road.now?.points];
     if (all.isEmpty || _size.isEmpty) return;
     // Room for the pins, and for the label and button at the bottom.
     const side = 32.0, bottom = 84.0;
@@ -216,25 +277,37 @@ class _TruckMapState extends State<TruckMap>
 
   /// Only a real road is ever drawn, never a straight join between the stops.
   Set<g.Polyline> _draw() {
-    final points = [for (final p in _route?.points ?? <LatLng>[]) _point(p)];
-    if (points.isEmpty) return const {};
+    final known = widget.truck != null;
+    final ahead = (known ? _road.ahead : _route)?.points ?? const <LatLng>[];
+    final taken = known ? _road.behind : const <LatLng>[];
+    // On the way to the pickup, the road after it is only shown softly.
+    final later = known && _road.toPickup ? _route?.points : null;
     return {
-      _line('edge', points, AppColors.white, 10),
-      _line('trip', points, AppColors.mapRoute, 6),
+      if (later != null) _line('later', later, AppColors.mapLater, 5, 0),
+      if (taken.length > 1) _line('taken', taken, AppColors.mapTaken, 6, 1),
+      if (ahead.length > 1) ...[
+        _line('edge', ahead, AppColors.white, 10, 2),
+        _line('ahead', ahead, AppColors.mapRoute, 6, 3),
+      ],
     };
   }
 
-  g.Polyline _line(String id, List<g.LatLng> points, Color color, int width) =>
-      g.Polyline(
-        polylineId: g.PolylineId(id),
-        points: points,
-        color: color,
-        width: width,
-        zIndex: id == 'trip' ? 1 : 0,
-        jointType: g.JointType.round,
-        startCap: g.Cap.roundCap,
-        endCap: g.Cap.roundCap,
-      );
+  g.Polyline _line(
+    String id,
+    List<LatLng> points,
+    Color color,
+    int width,
+    int layer,
+  ) => g.Polyline(
+    polylineId: g.PolylineId(id),
+    points: [for (final p in points) _point(p)],
+    color: color,
+    width: width,
+    zIndex: layer,
+    jointType: g.JointType.round,
+    startCap: g.Cap.roundCap,
+    endCap: g.Cap.roundCap,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +333,11 @@ class _TruckMapState extends State<TruckMap>
     final truck = widget.truck, route = _route, pins = _pins;
     final from = _from, to = _to;
     final toTruck = truck != null && _view != _View.truck;
-    final about = route != null
+    final ahead = truck == null ? null : _road.ahead;
+    final next = _road.toPickup ? 'the pickup' : widget.shipment.receiverCity;
+    final about = ahead != null
+        ? ['${ahead.driveTime} driving to $next', ?ahead.credit].join('\n')
+        : route != null
         ? [
             '${route.km} km by road, ${route.driveTime} driving',
             ?route.credit,

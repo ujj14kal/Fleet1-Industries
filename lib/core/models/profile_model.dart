@@ -2,6 +2,8 @@ import 'industry_models.dart' show TeamRole;
 
 /// What bills say about the company. Its owner fills it in once.
 class CompanyProfile {
+  /// As it is now, whoever changed it: this company or FLEET1.
+  final String? name;
   final String? address, city, state, pincode, gstin;
 
   /// Null until the owner has answered. True needs a [gstin].
@@ -15,6 +17,7 @@ class CompanyProfile {
   static const steps = 6;
 
   const CompanyProfile({
+    this.name,
     this.address,
     this.city,
     this.state,
@@ -25,6 +28,7 @@ class CompanyProfile {
   });
 
   factory CompanyProfile.fromJson(Map<String, dynamic> json) => CompanyProfile(
+    name: json['name'] as String?,
     address: json['address'] as String?,
     city: json['city'] as String?,
     state: json['state'] as String?,

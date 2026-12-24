@@ -25,6 +25,9 @@ import 'gallery.dart';
 /// code of the first sample shipment.
 const shots = String.fromEnvironment('SHOTS');
 
+/// The part that shows in the Play Store pictures: `--dart-define=STORE=true`.
+const store = bool.fromEnvironment('STORE');
+
 void main() {
   // The old screens still use Material's icons.
   setUpAll(
@@ -39,8 +42,10 @@ void main() {
       industryRepository = SampleIndustryRepository();
       final kit = shot == 'kit';
       tester.view
-        ..physicalSize = Size(390, kit ? 4900 : 844) * 2
-        ..devicePixelRatio = 2
+        ..physicalSize = store
+            ? const Size(1170, 1665)
+            : Size(390, kit ? 4900 : 844) * 2
+        ..devicePixelRatio = store ? 3 : 2
         // Room for the status bar and the home bar, as on a phone.
         ..padding = const FakeViewPadding(top: 94, bottom: 0)
         ..viewPadding = const FakeViewPadding(top: 94, bottom: 0);
@@ -104,7 +109,13 @@ void main() {
       await tester.runAsync(() async {
         final box =
             edge.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await box.toImage(pixelRatio: kit ? 1 : 2);
+        final image = await box.toImage(
+          pixelRatio: kit
+              ? 1
+              : store
+              ? 3
+              : 2,
+        );
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
         final name = shot.replaceAll(RegExp('[^a-zA-Z0-9]+'), '_');
         final file = File('build/shots/$name.png')..createSync(recursive: true);

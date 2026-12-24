@@ -103,6 +103,8 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
         setState(() => _selected = null);
       } else if (next.id != _selected?.id ||
           next.status != _selected?.status ||
+          next.isComing != _selected?.isComing ||
+          next.isAtPickup != _selected?.isAtPickup ||
           next.truckNumber != _selected?.truckNumber) {
         await _track(next);
       }
@@ -379,7 +381,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
                   Semantics(
                     header: true,
                     child: Text(
-                      _place(s),
+                      shipmentPlace(s),
                       style: F1Text.heading.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -482,25 +484,16 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
   );
 
   // ── One shipment ─────────────────────────────────────────
-  static String _place(ShipmentModel s) => switch (F1Status.of(s.status)) {
-    F1Status.booked || F1Status.assigned => 'Waiting in ${s.pickupCity}',
-    F1Status.pickedUp => 'Picked up in ${s.pickupCity}',
-    F1Status.toHub => 'On the way to a hub',
-    F1Status.atHub => 'At a hub',
-    F1Status.moving => 'On the way',
-    F1Status.delivered => 'Reached ${s.receiverCity}',
-    F1Status.cancelled => 'Cancelled',
-  };
-
   /// How far the truck still is, or why that cannot be said.
   String _progress(ShipmentModel s) {
     if (s.isDelivered) return 'This shipment was delivered';
     if (!s.isActive) return 'This shipment was cancelled';
     if (!s.isTrackable) {
       return s.status == 'pending' || s.status == 'assigned'
-          ? 'The truck shows here after pickup'
+          ? 'The truck shows here when the driver starts'
           : 'The truck shows here when it moves again';
     }
+    if (s.isAtPickup) return 'The goods are being loaded';
     final t = _truck;
     if (t == null) {
       return _gpsError == null
@@ -513,6 +506,8 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
     final left = t.remainingKm;
     return left == null
         ? 'Location updated ${_dayTime(t.recordedAt)}'
+        : s.isComing
+        ? 'About $left km to the pickup'
         : 'About $left km left';
   }
 

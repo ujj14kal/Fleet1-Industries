@@ -637,14 +637,28 @@ class SupabaseIndustryRepository implements IndustryRepository {
   }
 
   @override
-  Future<RoadRoute> roadRoute(String shipmentId) async {
-    final r = await _maps({'action': 'route', 'shipment_id': shipmentId});
+  Future<RoadRoute> roadRoute(
+    String shipmentId, {
+    bool fromTruck = false,
+  }) async {
+    final r = await _maps({
+      'action': 'route',
+      'shipment_id': shipmentId,
+      if (fromTruck) 'live': true,
+    });
     return RoadRoute(
       thinLine(decodePolyline(r['polyline'] as String)),
       (r['km'] as num).toInt(),
       (r['minutes'] as num).toInt(),
     );
   }
+
+  @override
+  Future<List<LatLng>> roadTaken(String shipmentId) async => [
+    for (final p
+        in await _rpc('get_truck_trail', {'p_shipment_id': shipmentId}) as List)
+      LatLng((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+  ];
 
   // ── Team ─────────────────────────────────────────────────
   @override

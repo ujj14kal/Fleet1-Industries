@@ -209,7 +209,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       picture: const AuthMark(F1Icons.check, done: true),
       title: 'Password changed',
       body: 'You are signed in. Use the new password next time.',
-      actions: [F1Button.go('Open Fleet1', onPressed: _finish)],
+      actions: [F1Button.go('Open Fleet1 Logistics', onPressed: _finish)],
     ),
   };
 }

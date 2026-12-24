@@ -144,6 +144,26 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the truck is followed on its way to the pickup', (t) async {
+    final s = _store.addShipment({
+      'goods_description': 'Goods',
+      'pickup_city': 'Pune',
+      'receiver_name': 'Sample Receiver',
+      'receiver_phone': '9000000001',
+      'receiver_city': 'Nagpur',
+      'status': 'assigned',
+      'truck_number': 'XX 00 TEST 0009',
+      'pickup_started_at': '2026-12-24T05:00:00Z',
+    });
+    expect([s.isComing, s.isTrackable], [true, true]);
+    await open(t, s.id);
+    expect(find.text('Truck is coming to Pune'), findsOneWidget);
+    repo.gps[s.id]!.add(_at(s, left: 12));
+    await settle(t);
+    expect(find.text('About 12 km to the pickup'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('a driver without a number has no Call button', (t) async {
     final s = _store.addShipment({
       'goods_description': 'Goods',
