@@ -72,11 +72,15 @@ class _PlaceSearchState extends State<_PlaceSearch> {
         _busy = false;
       });
     }
+    setState(() {
+      _matches = null;
+      _error = null;
+      _busy = true;
+    });
     _timer = Timer(_pause, () => _search(ask));
   }
 
   Future<void> _search(int ask) async {
-    setState(() => _busy = true);
     try {
       final found = await industryRepository.searchPlaces(_text, _session);
       // A slow answer to an older text must not replace a newer one.
@@ -137,24 +141,57 @@ class _PlaceSearchState extends State<_PlaceSearch> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text(
+              'Find an address',
+              style: TextStyle(
+                color: AppColors.primaryNavy,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 12),
             TextField(
+              cursorColor: AppColors.primaryNavy,
+              style: const TextStyle(
+                color: AppColors.primaryNavy,
+                fontWeight: FontWeight.w600,
+              ),
               autofocus: true,
               textInputAction: TextInputAction.search,
               onChanged: _typed,
               decoration: const InputDecoration(
                 hintText: 'Company, area or street',
-                prefixIcon: Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: AppColors.white,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(14)),
+                  borderSide: BorderSide(
+                    color: AppColors.primaryAmber,
+                    width: 2,
+                  ),
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: AppColors.primaryNavy,
+                ),
               ),
             ),
             SizedBox(
               height: 4,
-              child: _busy ? const LinearProgressIndicator() : null,
+              child: _busy
+                  ? const LinearProgressIndicator(
+                      color: AppColors.primaryAmber,
+                      backgroundColor: AppColors.navyLight,
+                    )
+                  : null,
             ),
             const SizedBox(height: 8),
             if (_error != null) Notice(_error!, kind: NoticeKind.error),
             Expanded(
               child: matches == null
-                  ? const Text('Type at least 3 letters.')
+                  ? _busy || _error != null
+                        ? const SizedBox.shrink()
+                        : const Text('Type at least 3 letters.')
                   : matches.isEmpty
                   ? const Text(
                       'Nothing found. Close this and type the address.',
@@ -163,8 +200,31 @@ class _PlaceSearchState extends State<_PlaceSearch> {
                       children: [
                         for (final m in matches)
                           ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.location_on_outlined),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
+                            tileColor: AppColors.white,
+                            splashColor: AppColors.amberBorder,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            titleTextStyle: const TextStyle(
+                              fontFamily: "Inter",
+                              color: AppColors.primaryNavy,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              color: AppColors.primaryNavy,
+                            ),
+                            leading: const CircleAvatar(
+                              backgroundColor: AppColors.amberLight,
+                              child: Icon(
+                                Icons.location_on_rounded,
+                                color: AppColors.primaryNavy,
+                              ),
+                            ),
                             title: Text(m.title),
                             subtitle: m.detail.isEmpty ? null : Text(m.detail),
                             onTap: () => _choose(m),

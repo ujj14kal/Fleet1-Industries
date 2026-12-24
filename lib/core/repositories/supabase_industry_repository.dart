@@ -230,6 +230,9 @@ class SupabaseIndustryRepository implements IndustryRepository {
               (p['longitude'] as num).toDouble(),
             ),
             speedKmh: (p['speed_kmh'] as num?)?.toDouble() ?? 0,
+            heading: p['heading'] is num
+                ? (p['heading'] as num).toDouble()
+                : null,
             remainingKm: (p['remaining_km'] as num?)?.toInt(),
             recordedAt: _time(p['recorded_at']),
           ),

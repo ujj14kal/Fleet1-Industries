@@ -48,7 +48,7 @@ class AppColors {
   static const Color statusHandover = Color(0xFFFFa800);
 
   // ── Map ───────────────────────────────────────────────────
-  static const Color mapRoute = Color(0xFF2563EB); // The trip's line
+  static const Color mapRoute = primaryNavy; // The trip's line
 
   // ── Amber shades (for overlays, chips) ────────────────────
   static const Color amberLight = Color(0xFFFFF7E6);

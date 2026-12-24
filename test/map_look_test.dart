@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fleet1_app/core/data/sample_store.dart';
@@ -20,6 +21,35 @@ void main() {
         if (color != null) expect(color, matches(r'^#[0-9a-f]{6}$'));
       }
     }
+  });
+
+  testWidgets('the truck fits its marker, amber cab first', (tester) async {
+    await tester.runAsync(() async {
+      Future<List<int>> draw({required bool stale}) async {
+        final recorder = ui.PictureRecorder();
+        // With room around it, to see anything drawn outside.
+        paintTruck(ui.Canvas(recorder)..translate(10, 10), stale: stale);
+        final image = await recorder.endRecording().toImage(42, 90);
+        return (await image.toByteData())!.buffer.asUint8List();
+      }
+
+      final truck = await draw(stale: false);
+      List<int> at(int x, int y) =>
+          truck.sublist((y * 42 + x) * 4, (y * 42 + x) * 4 + 4);
+      for (var y = 0; y < 90; y++) {
+        for (var x = 0; x < 42; x++) {
+          final inside =
+              x >= 10 &&
+              x < 10 + kTruckSize.width &&
+              y >= 10 &&
+              y < 10 + kTruckSize.height;
+          if (!inside) expect(at(x, y)[3], 0, reason: 'drawn at $x, $y');
+        }
+      }
+      final [red, _, blue, _] = at(21, 26);
+      expect(red, greaterThan(blue + 100), reason: 'the cab is at the front');
+      expect(await draw(stale: true), isNot(truck));
+    });
   });
 
   test('every sample trip on the map follows a real road', () async {

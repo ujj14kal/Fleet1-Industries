@@ -71,6 +71,9 @@ class TruckPosition {
   final LatLng position;
   final double speedKmh;
 
+  /// Degrees clockwise from north, when available.
+  final double? heading;
+
   /// Null when the receiver's city is not in FLEET1's distance table.
   final int? remainingKm;
   final DateTime recordedAt;
@@ -79,6 +82,7 @@ class TruckPosition {
     required this.truckNumber,
     required this.position,
     required this.speedKmh,
+    this.heading,
     required this.remainingKm,
     required this.recordedAt,
   });

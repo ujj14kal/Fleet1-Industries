@@ -330,6 +330,13 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'pun');
     await tester.pump(const Duration(milliseconds: 500));
     await settle(tester);
+    expect(find.text('Sample address, Pune'), findsOneWidget);
+    // A previous suggestion must disappear before the next search starts.
+    await tester.enterText(find.byType(TextField).last, 'del');
+    await tester.pump();
+    expect(find.text('Sample address, Pune'), findsNothing);
+    await tester.enterText(find.byType(TextField).last, 'pun');
+    await settle(tester);
     await tester.tap(find.text('Sample address, Pune'));
     await settle(tester);
     expect(find.text('Sample address, Pune, 1 Sample Road'), findsOneWidget);
