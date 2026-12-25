@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 620-unit tile occupies 72dp of the unbacked 288dp splash icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="2480" android:viewportHeight="2480">
+    <group android:translateX="930" android:translateY="930">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M62,0H558A62,62 0,0 1,620 62V558A62,62 0,0 1,558 620H62A62,62 0,0 1,0 558V62A62,62 0,0 1,62 0Z" />
+        <path android:fillColor="@color/fleet_navy"
+            android:pathData="M187 161H434V467H326V270H187Z" />
+    </group>
+</vector>

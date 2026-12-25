@@ -88,16 +88,11 @@ void main() {
     industryRepository = SampleIndustryRepository();
   });
 
-  testWidgets('sliding the intro knob across opens sign in', (tester) async {
+  testWidgets('Get started opens login', (tester) async {
     await open(tester, '/intro');
-    final knob =
-        tester.getCenter(find.text('Get Started')) - const Offset(150, 0);
-    await tester.dragFrom(knob, const Offset(80, 0));
-    await settle(tester);
-    expect(place, '/intro', reason: 'a short slide springs back');
-    await tester.dragFrom(knob, const Offset(300, 0));
-    await settle(tester);
+    await tap(tester, find.text('Get started'));
     expect(place, '/login');
+    expect(find.text('Welcome back'), findsOneWidget);
     await close(tester);
   });
 

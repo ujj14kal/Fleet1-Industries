@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../design/design.dart';
 import 'login_number.dart';
+import 'opening/opening.dart';
 import 'widgets/auth_page.dart';
 
 /// Six boxes for the code of the SMS. It goes on by itself when the last digit
@@ -34,6 +35,7 @@ class PhoneCodeScreen extends StatefulWidget {
 class _PhoneCodeScreenState extends State<PhoneCodeScreen> {
   final _code = TextEditingController();
   bool _busy = false;
+  bool _verifying = false;
   String? _error;
   int _tries = 0;
 
@@ -63,6 +65,7 @@ class _PhoneCodeScreenState extends State<PhoneCodeScreen> {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _verifying = done == null;
       _error = null;
     });
     final error = await action();
@@ -94,7 +97,14 @@ class _PhoneCodeScreenState extends State<PhoneCodeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AuthPage(
+  Widget build(BuildContext context) => Stack(
+    children: [
+      _form(),
+      if (_busy && _verifying) const Positioned.fill(child: BootView.signIn()),
+    ],
+  );
+
+  Widget _form() => AuthPage(
     title: 'Verify number',
     onBack: _back,
     step: widget.number,

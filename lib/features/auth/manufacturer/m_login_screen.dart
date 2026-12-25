@@ -8,7 +8,7 @@ import '../../../shared/widgets/support_email.dart';
 import '../widgets/auth_page.dart';
 import '../login_ways.dart';
 import '../phone_code_screen.dart';
-import '../widgets/boot_view.dart';
+import '../opening/opening.dart';
 
 class MLoginScreen extends StatefulWidget {
   const MLoginScreen({super.key});
@@ -89,7 +89,7 @@ class _MLoginScreenState extends State<MLoginScreen> {
   Widget build(BuildContext context) => Stack(
     children: [
       LoginPage(lead: 'Sign in to book and track trucks', form: _form()),
-      if (_loading) const Positioned.fill(child: BootView('Signing you in…')),
+      if (_loading) const Positioned.fill(child: BootView.signIn()),
     ],
   );
 

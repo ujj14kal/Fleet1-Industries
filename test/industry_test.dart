@@ -323,7 +323,7 @@ void main() {
     await open(tester, '/splash');
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
-    await tap(tester, find.text('Get Started'));
+    await tap(tester, find.text('Get started'));
     expect(find.text('Get code by SMS'), findsOneWidget);
     expect(find.textContaining('Manufacturer'), findsNothing);
     expect(find.textContaining('Transporter'), findsNothing);

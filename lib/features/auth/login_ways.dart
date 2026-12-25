@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../design/design.dart';
 import 'login_number.dart';
+import 'opening/opening.dart';
 
 /// "Welcome back": the navy greeting and, over the whole height below it, the
 /// form. On a small screen, or above the keyboard, the page scrolls instead.
@@ -13,20 +14,36 @@ class LoginPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: F1Colors.background,
+    backgroundColor: Colors.transparent,
     body: CustomScrollView(
       slivers: [
         SliverFillRemaining(
           hasScrollBody: false,
           child: Column(
             children: [
-              _header(tall: MediaQuery.sizeOf(context).height >= 740),
+              LoginEntrance.greeting(context, _header(context)),
               Expanded(
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
-                    child: form,
+                child: LoginEntrance.sheet(
+                  context,
+                  ClipPath(
+                    clipper: _Paper(LoginEntrance.of(context)),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          top: -F1Radius.header.bottomLeft.y,
+                          child: const ColoredBox(color: F1Colors.background),
+                        ),
+                        SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+                            child: form,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -37,32 +54,62 @@ class LoginPage extends StatelessWidget {
     ),
   );
 
-  Widget _header({required bool tall}) => F1Header(
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        F1Space.gutter,
-        tall ? 12 : 0,
-        F1Space.gutter,
-        tall ? 16 : 0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const F1Logo(),
-          SizedBox(height: tall ? 56 : 28),
-          Semantics(
-            header: true,
-            child: Text(
-              'Welcome back',
-              style: F1Text.claim.copyWith(color: F1Colors.onNavy),
+  Widget _header(BuildContext context) {
+    final tall = MediaQuery.sizeOf(context).height >= 740;
+    final padding = MediaQuery.paddingOf(context);
+    return F1Header(
+      rounded: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          F1Space.gutter + padding.left,
+          tall ? 12 : 0,
+          F1Space.gutter + padding.right,
+          tall ? 16 : 0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const F1Logo(),
+            SizedBox(height: tall ? 56 : 28),
+            Semantics(
+              header: true,
+              child: Text(
+                'Welcome back',
+                style: F1Text.claim.copyWith(color: F1Colors.onNavy),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(lead, style: F1Text.sub.copyWith(color: F1Colors.onNavy)),
-        ],
+            const SizedBox(height: 4),
+            Text(lead, style: F1Text.sub.copyWith(color: F1Colors.onNavy)),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// Reveal the sheet from below, following the curve of the navy header.
+/// A clip keeps both the paper and its type opaque throughout the move.
+class _Paper extends CustomClipper<Path> {
+  _Paper(this.exit) : super(reclip: exit);
+  final Animation<double> exit;
+
+  @override
+  Path getClip(Size size) {
+    const uncover = Interval(.48, .83, curve: Cubic(.35, 0, .28, 1));
+    final r = F1Radius.header.bottomLeft;
+    final top = (size.height + r.y) * (1 - uncover.transform(exit.value));
+    return Path()
+      ..moveTo(0, top - r.y)
+      ..arcToPoint(Offset(r.x, top), radius: r, clockwise: false)
+      ..lineTo(size.width - r.x, top)
+      ..arcToPoint(Offset(size.width, top - r.y), radius: r, clockwise: false)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_Paper oldClipper) => exit != oldClipper.exit;
 }
 
 /// The ways to sign in: mobile number or email, and Google below both. Shares

@@ -10,7 +10,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   for (final (family, file, weights) in [
     ('PlusJakartaSans', 'PlusJakartaSans', [600, 700, 800]),
     ('DMSans', 'DMSans', [400, 500, 600, 700]),
-    ('Poppins', 'Poppins', [400, 500, 600]),
   ]) {
     final loader = FontLoader(family);
     for (final w in weights) {

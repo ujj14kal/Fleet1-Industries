@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<radialGradient id="tyre">
+<stop offset="0.54" stop-color="#11151c"/>
+<stop offset="0.64" stop-color="#232831"/>
+<stop offset="0.78" stop-color="#343840"/>
+<stop offset="0.91" stop-color="#24272e"/>
+<stop offset="0.97" stop-color="#161921"/>
+<stop offset="1" stop-color="#242932"/>
+</radialGradient>
+</defs>
+<circle cx="50" cy="50" r="50" fill="url(#tyre)" />
+<circle cx="50" cy="50" r="48.6" fill="none" stroke="#090e18" stroke-width="2.6" stroke-dasharray="1 2.82"/>
+<circle cx="50" cy="50" r="45" fill="none" stroke="#464953" stroke-width="0.7" stroke-dasharray="none"/>
+<circle cx="50" cy="50" r="40" fill="none" stroke="#42464c" stroke-width="2" stroke-dasharray="8 2 2 2 3 33.27"/>
+<circle cx="50" cy="50" r="35" fill="none" stroke="#14161b" stroke-width="0.9" stroke-dasharray="none"/>
+<circle cx="50" cy="50" r="33" fill="none" stroke="#41444b" stroke-width="0.6" stroke-dasharray="none"/>
+<circle cx="50" cy="50" r="30" fill="#0b0f16" />
+<circle cx="50" cy="50" r="28.5" fill="#8a939e" />
+<circle cx="50" cy="50" r="27.5" fill="#e2e6e6" />
+<circle cx="50" cy="50" r="26" fill="#626c7b" />
+<circle cx="50" cy="50" r="24" fill="#414b5b" />
+<circle cx="50" cy="50" r="22.5" fill="#87919f" />
+<circle cx="50" cy="50" r="21" fill="#bfc7cf" />
+<circle cx="50" cy="50" r="15" fill="#929eaa" />
+<circle cx="50" cy="50" r="13.5" fill="#d2d7dc" />
+<circle cx="50" cy="50" r="8.8" fill="#4e5768" />
+<circle cx="50" cy="50" r="7" fill="#959fac" />
+<circle cx="50" cy="50" r="5" fill="#6f7987" />
+<g transform="rotate(0 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(36 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(72 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(108 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(144 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(180 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(216 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(252 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(288 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+<g transform="rotate(324 50 50)">
+<ellipse cx="50" cy="31" rx="3.55" ry="2.6" fill="#1b2230"/>
+<path d="M47 32q3 3 6 0q-3 5-6 0" fill="#e0e5ec" />
+<circle cx="53.5" cy="39" r="2.1" fill="#59606c" />
+<path d="M52 39l.8-1.5h1.6l.7 1.5-.7 1.3h-1.6Z" fill="#252f3b" />
+</g>
+</svg>

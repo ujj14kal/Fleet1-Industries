@@ -16,7 +16,7 @@ import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
-import '../../features/auth/intro_screen.dart';
+import '../../features/auth/opening/opening.dart';
 import '../../features/support/support_screens.dart';
 import '../models/shipment_model.dart';
 import '../repositories/industry_repository.dart';
@@ -29,11 +29,21 @@ final appRouter = GoRouter(
   navigatorKey: rootKey,
   initialLocation: '/splash',
   routes: [
-    GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
+    GoRoute(
+      path: '/splash',
+      pageBuilder: (_, _) => const OpeningPage(SplashScreen()),
+    ),
 
     // ── Login ─────────────────────────────────────────────
-    GoRoute(path: '/login', builder: (_, __) => const MLoginScreen()),
-    GoRoute(path: '/intro', builder: (_, _) => const IntroScreen()),
+    GoRoute(
+      path: '/login',
+      pageBuilder: (_, _) =>
+          const OpeningPage(SplashScreen(login: MLoginScreen())),
+    ),
+    GoRoute(
+      path: '/intro',
+      pageBuilder: (_, _) => const OpeningPage(SplashScreen(welcome: true)),
+    ),
 
     // ── Shipment confirmation (outside shell) ─────────────
     GoRoute(
@@ -99,11 +109,11 @@ final appRouter = GoRouter(
 
     // ── Manufacturer shell with bottom nav ────────────────
     StatefulShellRoute.indexedStack(
-      builder: (_, __, shell) => MShell(shell: shell),
+      builder: (_, _, shell) => MShell(shell: shell),
       branches: [
         StatefulShellBranch(
           routes: [
-            GoRoute(path: '/m/home', builder: (_, __) => const MHomeTab()),
+            GoRoute(path: '/m/home', builder: (_, _) => const MHomeTab()),
           ],
         ),
         StatefulShellBranch(
@@ -143,10 +153,7 @@ final appRouter = GoRouter(
         ),
         StatefulShellBranch(
           routes: [
-            GoRoute(
-              path: '/m/profile',
-              builder: (_, __) => const MProfileTab(),
-            ),
+            GoRoute(path: '/m/profile', builder: (_, _) => const MProfileTab()),
           ],
         ),
       ],

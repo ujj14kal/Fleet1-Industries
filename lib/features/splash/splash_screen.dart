@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 import '../../core/repositories/industry_repository.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/session_service.dart';
-import '../auth/widgets/boot_view.dart';
+import '../auth/opening/opening.dart';
 
 /// Shown while the app finds out whether someone is signed in.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.welcome = false, this.login});
+  final bool welcome;
+  final Widget? login;
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
@@ -17,19 +19,29 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _navigate();
+    if (_checking) _navigate();
+  }
+
+  bool get _checking => !widget.welcome && widget.login == null;
+
+  @override
+  void didUpdateWidget(SplashScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_checking && (oldWidget.welcome || oldWidget.login != null)) {
+      _navigate();
+    }
   }
 
   Future<void> _navigate() async {
     // Long enough to be seen, not a flash.
     await Future<void>.delayed(const Duration(milliseconds: 1400));
-    if (!mounted) return;
+    if (!mounted || !_checking) return;
 
     try {
       final valid = await SessionService.isSessionValid();
       if (valid) {
         final profile = await AuthService.getCurrentProfile();
-        if (profile != null && mounted) {
+        if (profile != null && mounted && _checking) {
           context.go('/m/home');
           return;
         }
@@ -39,14 +51,15 @@ class _SplashScreenState extends State<SplashScreen> {
       // Signed in but offline: open the home page, which offers a retry.
       if (e is! RepositoryException &&
           await SessionService.getSavedRole() == 'manufacturer') {
-        if (mounted) context.go('/m/home');
+        if (mounted && _checking) context.go('/m/home');
         return;
       }
     }
 
-    if (mounted) context.go('/intro');
+    if (mounted && _checking) context.go('/intro');
   }
 
   @override
-  Widget build(BuildContext context) => const BootView('Starting Fleet1…');
+  Widget build(BuildContext context) =>
+      Opening('Starting Fleet1…', welcome: widget.welcome, login: widget.login);
 }
