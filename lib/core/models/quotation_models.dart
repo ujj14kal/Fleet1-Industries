@@ -41,7 +41,7 @@ class QuotedRoute {
             truckType!;
 }
 
-/// The quotation the company accepted, as FLEET1 confirmed it from the PDF.
+/// The newest quotation FLEET1 gave the company.
 class CompanyQuotation {
   final String? number, contactName;
   final DateTime quotedOn;
@@ -53,6 +53,9 @@ class CompanyQuotation {
   /// the company may have changed them since.
   final bool givesPrices, givesDetails;
 
+  /// Only the PDF: nothing in the app is priced by it.
+  final bool documentOnly;
+
   const CompanyQuotation({
     required this.number,
     required this.quotedOn,
@@ -62,6 +65,7 @@ class CompanyQuotation {
     required this.givesDetails,
     this.validUntil,
     this.contactName,
+    this.documentOnly = false,
   });
 
   factory CompanyQuotation.fromJson(Map<String, dynamic> j) => CompanyQuotation(
@@ -74,6 +78,7 @@ class CompanyQuotation {
     filePath: j['file_path'] as String,
     givesPrices: j['gives_prices'] == true,
     givesDetails: j['gives_details'] == true,
+    documentOnly: j['document_only'] == true,
     routes: [
       for (final r in j['routes'] as List? ?? const [])
         QuotedRoute(

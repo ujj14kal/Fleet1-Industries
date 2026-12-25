@@ -13,7 +13,7 @@ import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
 import '../account/account_parts.dart';
 
-/// The quotation the company accepted: its agreed prices and the PDF.
+/// The company's quotation from FLEET1: the PDF, and its agreed prices if any.
 class MQuotationScreen extends StatefulWidget {
   const MQuotationScreen({super.key});
   @override
@@ -80,9 +80,7 @@ class _MQuotationScreenState extends State<MQuotationScreen>
                             F1Empty(
                               icon: F1Icons.search,
                               title: 'No quotation yet',
-                              body:
-                                  'FLEET1 adds the quotation you accepted '
-                                  'here.',
+                              body: 'Your quotation from FLEET1 appears here.',
                             ),
                           ]
                         : _details(q),
@@ -107,9 +105,17 @@ class _MQuotationScreenState extends State<MQuotationScreen>
         title: 'Expired on ${formatDate(q.validUntil!)}',
         body: q.givesPrices
             ? 'Its prices are used until you agree a new one with FLEET1.'
+            : q.documentOnly
+            ? 'Ask FLEET1 for a new one.'
             : null,
         icon: F1Icons.time,
         kind: F1NoticeKind.warn,
+      )
+    else if (q.documentOnly)
+      const F1Notice(
+        title: 'Your quotation from FLEET1',
+        body: 'Open the PDF to see the prices and terms.',
+        icon: F1Icons.check,
       )
     else
       F1Notice(
@@ -138,6 +144,10 @@ class _MQuotationScreenState extends State<MQuotationScreen>
         if (q.contactName != null) F1Fact('Contact', q.contactName!),
       ],
     ),
+    if (!q.documentOnly) ..._prices(q),
+  ];
+
+  List<Widget> _prices(CompanyQuotation q) => [
     const SizedBox(height: 9),
     F1ListHead('Agreed prices', count: q.routes.length),
     F1Panel(

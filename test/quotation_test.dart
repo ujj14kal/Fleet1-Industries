@@ -64,6 +64,36 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a quotation that is only a PDF claims no prices', (t) async {
+    CompanyQuotation document(String until) => CompanyQuotation.fromJson({
+      'number': 'FQ-1',
+      'quote_date': '2026-12-25',
+      'valid_until': until,
+      'file_path': 'x',
+      'routes': <Object>[],
+      'gives_prices': false,
+      'gives_details': false,
+      'document_only': true,
+    });
+    store.quotation = document('2099-01-01');
+    await open(t, '/m/quotation');
+    expect(find.text('Your quotation from FLEET1'), findsOneWidget);
+    expect(find.text('FQ-1'), findsOneWidget);
+    expect(find.textContaining('Agreed prices'), findsNothing);
+    expect(find.textContaining('changed your prices'), findsNothing);
+    expect(button('Open PDF'), findsOneWidget);
+    await close(t);
+
+    store.quotation = document('2026-12-01');
+    await open(t, '/m/quotation');
+    expect(find.text('Ask FLEET1 for a new one.'), findsOneWidget);
+    await close(t);
+
+    await open(t, '/m/billing');
+    expect(find.text('You have a quotation from FLEET1'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('expired, changed and missing are said plainly', (t) async {
     store.quotation = quotation(until: DateTime(2026, 2));
     await open(t, '/m/quotation');
