@@ -795,6 +795,33 @@ class F1Switch extends StatelessWidget {
   );
 }
 
+/// The look of [F1Check] without its label: the whole card is the button.
+class F1Tick extends StatelessWidget {
+  const F1Tick(this.on, {super.key});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: on ? 'Chosen' : 'Not chosen',
+    child: Container(
+      width: 24,
+      height: 24,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: on ? F1Colors.navy : F1Colors.surface,
+        borderRadius: F1Radius.sm,
+        border: Border.all(
+          color: on ? F1Colors.navy : F1Colors.lineStrong,
+          width: 1.5,
+        ),
+      ),
+      child: on
+          ? const F1Icon(F1Icons.check, size: 16, color: F1Colors.onNavy)
+          : null,
+    ),
+  );
+}
+
 /// A tick box with its label: "Save this receiver".
 class F1Check extends StatelessWidget {
   const F1Check({

@@ -342,7 +342,7 @@ class _BillCard extends StatelessWidget {
           child: Row(
             spacing: 12,
             children: [
-              if (chosen case final on?) _Tick(on),
+              if (chosen case final on?) F1Tick(on),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,32 +387,5 @@ class _BillCard extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-/// The look of [F1Check] without its label: the whole card is the button.
-class _Tick extends StatelessWidget {
-  const _Tick(this.on);
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: on ? 'Chosen' : 'Not chosen',
-    child: Container(
-      width: 24,
-      height: 24,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: on ? F1Colors.navy : F1Colors.surface,
-        borderRadius: F1Radius.sm,
-        border: Border.all(
-          color: on ? F1Colors.navy : F1Colors.lineStrong,
-          width: 1.5,
-        ),
-      ),
-      child: on
-          ? const F1Icon(F1Icons.check, size: 16, color: F1Colors.onNavy)
-          : null,
-    ),
   );
 }

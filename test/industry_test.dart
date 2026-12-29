@@ -1,6 +1,8 @@
 import 'package:fleet1_app/core/data/sample_store.dart';
 import 'package:fleet1_app/core/models/industry_models.dart';
 import 'package:fleet1_app/core/router/app_router.dart';
+import 'package:fleet1_app/features/manufacturer/screens/m_tags_screen.dart'
+    show readPackageNumbers;
 import 'package:fleet1_app/core/repositories/industry_repository.dart';
 import 'package:fleet1_app/core/repositories/sample_industry_repository.dart';
 import 'package:fleet1_app/core/services/location_book_service.dart';
@@ -232,6 +234,35 @@ void main() {
     }
   });
 
+  test('package numbers can be written as a person writes them', () {
+    expect(readPackageNumbers('1-3, 7', 12), {1, 2, 3, 7});
+    expect(readPackageNumbers('2 – 4 9', 12), {2, 3, 4, 9});
+    for (final wrong in ['', '0', '13', '5-3', 'a', '1-', '3-99']) {
+      expect(readPackageNumbers(wrong, 12), isNull, reason: wrong);
+    }
+  });
+
+  testWidgets('only the chosen tags are printed', (tester) async {
+    final s = store.shipments.firstWhere((s) => (s.quantity ?? 0) > 3);
+    await open(tester, '/m/shipment/${s.id}/tags');
+    expect(find.text('Print or share ${s.quantity} tags'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '1-2, 3');
+    await tester.tap(find.text('Choose these'));
+    await settle(tester);
+    expect(find.text('Print or share 3 tags'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Print package 1'));
+    await settle(tester);
+    expect(find.text('Print or share 2 tags'), findsOneWidget);
+    await tester.tap(find.text('Choose all'));
+    await settle(tester);
+    await tester.tap(find.text('Choose none'));
+    await settle(tester);
+    expect(find.text('Choose a tag to print'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   /// Fills in the person at one end of the trip.
   Future<void> typeStop(WidgetTester tester, String name) async {
     await type(tester, name, 'Someone');
@@ -454,7 +485,7 @@ void main() {
     testWidgets('a package by its number', (tester) async {
       final s = store.shipments.firstWhere((s) => (s.quantity ?? 0) > 9);
       await open(tester, '/m/shipment/${s.id}/tags');
-      await tester.enterText(find.byType(TextField), '7');
+      await tester.enterText(find.byType(TextField).first, '7');
       await settle(tester);
       expect(find.text('7 of ${s.quantity}'), findsOneWidget);
       expect(find.text('1 of ${s.quantity}'), findsNothing);

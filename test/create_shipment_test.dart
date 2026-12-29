@@ -262,6 +262,24 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the form can be cleared, after a question', (tester) async {
+    await open(tester, '/m/create');
+    expect(find.text('Clear the form'), findsNothing);
+    await open(tester, trip);
+    await fillRoute(tester);
+    await next(tester);
+    await type(tester, 'Goods', 'Test goods');
+    await tap(tester, find.text('Clear the form'));
+    await tap(tester, find.text('Keep it'));
+    expect(textOf(tester, 'Goods'), 'Test goods');
+    await tap(tester, find.text('Clear the form'));
+    await tap(tester, find.text('Clear'));
+    shows(1);
+    expect(find.text('Clear the form'), findsNothing);
+    expect(find.text('Your route'), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('a weight for the other type asks first', (tester) async {
     await open(tester, trip);
     await fillRoute(tester);

@@ -17,6 +17,7 @@ import '../../../shared/widgets/truck_asset_image.dart';
 import '../../../shared/widgets/truck_load_status.dart';
 import '../../../shared/widgets/weight_rule_link.dart';
 import 'create_shipment/create_pieces.dart';
+import '../account/account_parts.dart' show confirmSheet;
 import 'm_booking_review_screen.dart';
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
@@ -497,6 +498,30 @@ class _MCreateTabState extends State<MCreateTab> {
     _goTo(0);
   }
 
+  /// Something is filled in, so there is something to clear.
+  bool get _begun =>
+      _truckId != null ||
+      _pickupDate != null ||
+      [
+        for (final c in [_goods, _units, _weight, _value, _eway]) c.text,
+        for (final stop in [_pickup, _delivery]) ...[
+          stop.city ?? '',
+          stop.name.text,
+          stop.phone.text,
+        ],
+      ].any((text) => text.trim().isNotEmpty);
+
+  Future<void> _askReset() async {
+    final clear = await confirmSheet(
+      context,
+      title: 'Clear the form?',
+      body: 'Everything you filled in here will be removed.',
+      stay: 'Keep it',
+      go: 'Clear',
+    );
+    if (clear && mounted) _reset();
+  }
+
   // ── The page ─────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
@@ -514,12 +539,23 @@ class _MCreateTabState extends State<MCreateTab> {
         key: ValueKey(_step),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: switch (_step) {
-            0 => _route(),
-            1 => _load(),
-            2 => _truck(),
-            _ => _receiver(),
-          },
+          children: [
+            ...switch (_step) {
+              0 => _route(),
+              1 => _load(),
+              2 => _truck(),
+              _ => _receiver(),
+            },
+            if (_begun) ...[
+              const SizedBox(height: 24),
+              F1Button(
+                'Clear the form',
+                kind: F1ButtonKind.ghost,
+                small: true,
+                onPressed: _pricing ? null : _askReset,
+              ),
+            ],
+          ],
         ),
       ),
     );
