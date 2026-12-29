@@ -79,6 +79,15 @@ android {
             if (forStore && storeKey.isEmpty()) {
                 throw GradleException("android/key.properties is missing: the store version needs its upload key.")
             }
+            // Without these the store version would show made-up data, or have no phone and Google login or map.
+            if (forStore && defines["USE_SAMPLE_DATA"] != "false") {
+                throw GradleException("The store version needs --dart-define=USE_SAMPLE_DATA=false.")
+            }
+            val missing = listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "GOOGLE_WEB_CLIENT_ID", "GOOGLE_MAPS_ANDROID_KEY")
+                .filter { defines[it].isNullOrEmpty() }
+            if (forStore && missing.isNotEmpty()) {
+                throw GradleException("The store version needs values for: ${missing.joinToString()}.")
+            }
             signingConfig = signingConfigs.getByName(if (forStore) "store" else "debug")
         }
     }

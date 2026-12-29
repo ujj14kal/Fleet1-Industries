@@ -30,8 +30,17 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
 
   @override
   void onSeenChanged() {
-    final s = _selected;
-    seen && s != null ? _watchGps(s) : _gps?.cancel();
+    if (!seen) {
+      _gps?.cancel();
+      // The server has a limited number of live links for all customers
+      // together, so a hidden tab gives its link back.
+      _changes?.cancel();
+      _changes = null;
+      markStale();
+    } else if (_selected case final s?) {
+      _watchChanges(s);
+      _watchGps(s);
+    }
   }
 
   List<ShipmentModel> _active = [];
@@ -147,13 +156,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
 
   Future<void> _track(ShipmentModel s) async {
     _gps?.cancel();
-    if (_watched != s.id) {
-      _watched = s.id;
-      _changes?.cancel();
-      _changes = industryRepository
-          .shipmentChanges(s.id)
-          .listen((_) => industryDataChanged.value++, onError: (_) {});
-    }
+    _watchChanges(s);
     setState(() {
       _selected = s;
       _updates = [];
@@ -168,6 +171,15 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
     } catch (_) {
       // The map still works without the history.
     }
+  }
+
+  void _watchChanges(ShipmentModel s) {
+    if (!seen || (_changes != null && _watched == s.id)) return;
+    _watched = s.id;
+    _changes?.cancel();
+    _changes = industryRepository
+        .shipmentChanges(s.id)
+        .listen((_) => industryDataChanged.value++, onError: (_) {});
   }
 
   void _watchGps(ShipmentModel s) {

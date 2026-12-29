@@ -52,6 +52,9 @@ class _Repo extends SampleIndustryRepository {
   Stream<void> shipmentChanges(String id) =>
       (live[id] = StreamController<void>()).stream;
 
+  /// The live links that are open now.
+  int get links => live.values.where((c) => c.hasListener).length;
+
   /// The trucks someone is listening to now.
   Set<String> get heard => {
     for (final MapEntry(:key, :value) in gps.entries)
@@ -133,6 +136,21 @@ void main() {
     expect(repo.heard, {other.id}, reason: 'only the truck on screen');
     await close(t);
     expect(repo.heard, isEmpty);
+  });
+
+  testWidgets('a hidden tab gives its live link back', (t) async {
+    await open(t);
+    expect(repo.links, 1);
+    appRouter.go('/m/shipments');
+    await settle(t);
+    expect(repo.links, 0);
+    expect(repo.heard, isEmpty);
+    appRouter.go('/m/tracking');
+    await settle(t);
+    expect(repo.links, 1);
+    expect(repo.heard, hasLength(1));
+    await close(t);
+    expect(repo.links, 0);
   });
 
   testWidgets('a link to a shipment that is over opens an active one', (
