@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
 import '../../../core/services/auth_service.dart';
@@ -9,7 +8,8 @@ import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/widgets/industry_widgets.dart';
 import 'm_edit_profile_screen.dart';
 
-/// Shows the FLEET1 price. Nothing is booked until the user confirms here.
+/// Shows what will be booked. Nothing is booked until the user confirms here.
+/// FLEET1 adds the price later, on the bill.
 /// Pops with the new shipment.
 class MBookingReviewScreen extends StatefulWidget {
   final Map<String, dynamic> booking;
@@ -37,7 +37,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
     super.dispose();
   }
 
-  Future<void> _confirm() async {
+  Future<void> _confirm({bool again = false}) async {
     if (_saving) return;
     setState(() {
       _saving = true;
@@ -52,9 +52,17 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
       if (e.code == RepositoryException.profileIncomplete) {
         if (await _completeProfile()) return _confirmAgain();
       }
-      message = e.code == RepositoryException.quoteExpired
-          ? await _newPrice()
-          : e.message;
+      if (e.code == RepositoryException.quoteExpired) {
+        // The page was open for a long time. Nothing in it changed, so it is
+        // checked and sent once more.
+        final problem = again
+            ? 'We could not confirm your booking. Please try again.'
+            : await _checkAgain();
+        if (problem == null) return _confirmAgain(again: true);
+        message = problem;
+      } else {
+        message = e.message;
+      }
     } catch (_) {
       message =
           'We could not confirm your booking. Please try again: it will not '
@@ -65,7 +73,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
         _saving = false;
         _error = message;
       });
-      // The message and the price are at the top.
+      // The message is at the top.
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
   }
@@ -83,17 +91,18 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
     return saved?.company.isComplete ?? false;
   }
 
-  Future<void> _confirmAgain() async {
+  Future<void> _confirmAgain({bool again = false}) async {
     if (!mounted) return;
     setState(() => _saving = false);
-    await _confirm();
+    await _confirm(again: again);
   }
 
-  Future<String> _newPrice() async {
+  /// What went wrong, or null when the booking can be sent again.
+  Future<String?> _checkAgain() async {
     try {
       _quote = await industryRepository.quoteBooking(widget.booking);
       _key = newRequestKey();
-      return 'The price had expired. Check the new price and confirm again.';
+      return null;
     } catch (e) {
       return errorMessage(e);
     }
@@ -105,7 +114,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.booking, q = _quote.price;
+    final b = widget.booking;
     final full = b['load_type_required'] == 'full_load';
     final truck = kTruckCatalogue
         .where((t) => t['id'] == b['truck_type_required'])
@@ -117,7 +126,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
         body: Column(
           children: [
             F1Header.bar(
-              title: 'Review and price',
+              title: 'Review your booking',
               subtitle: '${b['pickup_city']} to ${b['receiver_city']}',
               onBack: _leave,
             ),
@@ -130,32 +139,12 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                     F1Notice(title: _error!, kind: F1NoticeKind.error),
                     const SizedBox(height: 16),
                   ],
-                  _section('FLEET1 price', [
-                    // A fixed route price has no distance.
-                    if (q.distanceKm > 0)
-                      F1Fact(
-                        AppConfig.useSampleData
-                            ? 'Road distance'
-                            : 'Road distance (Google Maps)',
-                        '${q.distanceKm} km',
-                      ),
-                    F1Fact(
-                      full ? 'Full truck freight' : 'Part load freight',
-                      formatRupees(q.freight),
-                    ),
-                    if (q.handling > 0)
-                      F1Fact('Package handling', formatRupees(q.handling)),
-                    if (q.hasGst) F1Fact(q.gstLabel, formatRupees(q.gst)),
-                    F1Fact('Total', formatRupees(q.total)),
-                  ]),
-                  if (AppConfig.useSampleData) ...[
-                    const SizedBox(height: 12),
-                    const F1Notice(
-                      title: 'Sample rates',
-                      body: 'Not the final FLEET1 price list.',
-                      kind: F1NoticeKind.warn,
-                    ),
-                  ],
+                  const F1Notice(
+                    title: 'Nothing to pay now',
+                    body:
+                        'FLEET1 adds the price later. The bill will come on '
+                        'your Billing page.',
+                  ),
                   const SizedBox(height: F1Space.s24),
                   _section('Pickup', [
                     F1Fact(
@@ -217,7 +206,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
         ),
         bottomNavigationBar: F1ActionBar(
           action: F1Button.go(
-            'Confirm booking · ${formatRupees(q.total)}',
+            'Confirm booking',
             loading: _saving,
             onPressed: _confirm,
           ),

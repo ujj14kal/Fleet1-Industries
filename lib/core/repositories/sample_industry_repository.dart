@@ -59,16 +59,17 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking) async {
     try {
+      // Refuses what is too heavy.
+      PricingService.quote(
+        pickupCity: booking['pickup_city'] as String,
+        deliveryCity: booking['receiver_city'] as String,
+        loadType: booking['load_type_required'] as String,
+        weightKg: (booking['weight'] as num).toDouble(),
+        packages: booking['quantity'] as int,
+        truckTypeId: booking['truck_type_required'] as String?,
+      );
       final quote = BookingQuote(
         _store.newId('quote'),
-        PricingService.quote(
-          pickupCity: booking['pickup_city'] as String,
-          deliveryCity: booking['receiver_city'] as String,
-          loadType: booking['load_type_required'] as String,
-          weightKg: (booking['weight'] as num).toDouble(),
-          packages: booking['quantity'] as int,
-          truckTypeId: booking['truck_type_required'] as String?,
-        ),
         DateTime.now().add(const Duration(minutes: 30)),
       );
       _quotes[quote.id] = (quote, Map.of(booking));
@@ -91,13 +92,14 @@ class SampleIndustryRepository implements IndustryRepository {
     if (saved == null || DateTime.now().isAfter(saved.$1.expiresAt)) {
       throw const RepositoryException(
         RepositoryException.quoteExpired,
-        'This price has expired.',
+        'This took too long. Please try again.',
       );
     }
     final shipment = _store.addShipment({
       ...saved.$2,
       'status': 'pending',
-      'price_quote': saved.$1.price.toJson(),
+      'price_quote': null,
+      'cancel_asked_at': null,
     });
     _done[key] = shipment;
     _store.notify(
@@ -108,6 +110,30 @@ class SampleIndustryRepository implements IndustryRepository {
     );
     _changed();
     return shipment;
+  }
+
+  @override
+  Future<void> requestCancellation(
+    String shipmentId,
+    String reason,
+    String key,
+  ) async {
+    final s = await getShipment(shipmentId);
+    if (s == null || !(s.canAskToCancel || s.isAskedToCancel)) {
+      throw const RepositoryException(
+        'INVALID_STATUS',
+        'This shipment has already moved on. Refresh to see it.',
+      );
+    }
+    if (s.isAskedToCancel) return;
+    final request = await support.open(
+      SupportTopic.booking,
+      'Please cancel ${s.displayCode}. $reason',
+      shipmentId: shipmentId,
+      key: key,
+    );
+    _store.askToCancel(shipmentId, request.id);
+    _changed();
   }
 
   // ── Shipments ────────────────────────────────────────────
@@ -141,7 +167,6 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<DashboardSummary> dashboardSummary() async {
     final all = _store.shipments;
-    final now = DateTime.now();
     final open = _store.invoices.where((i) => !i.isPaid);
     return DashboardSummary(
       total: all.length,
@@ -160,14 +185,6 @@ class SampleIndustryRepository implements IndustryRepository {
       delivered: all.where((s) => s.isDelivered).length,
       pending: all.where((s) => s.status == 'pending').length,
       unread: _store.notifications.where((n) => !n.read).length,
-      monthSpend: all
-          .where(
-            (s) =>
-                s.status != 'cancelled' &&
-                s.createdAt.year == now.year &&
-                s.createdAt.month == now.month,
-          )
-          .fold(0, (sum, s) => sum + (s.quote?.total ?? 0)),
       toPay: open.fold(0, (sum, i) => sum + i.left),
       overdue: open.where((i) => i.isOverdue).fold(0, (sum, i) => sum + i.left),
     );

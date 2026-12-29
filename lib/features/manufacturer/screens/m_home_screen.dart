@@ -319,10 +319,7 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
     F1Panel(
       padding: EdgeInsets.zero,
       zones: [
-        for (final (title, amount) in [
-          ('Booked this month', summary.monthSpend),
-          ('Invoices to pay', summary.toPay),
-        ])
+        for (final (title, amount) in [('Invoices to pay', summary.toPay)])
           F1Row(
             title: title,
             value: formatRupees(amount),

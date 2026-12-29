@@ -34,7 +34,17 @@ class ShipmentModel {
   final int? goodsValue;
   final String? ewayBill;
   final String? packagingType;
+
+  /// Null until FLEET1 has added it. Only shown on the bill.
   final PriceQuote? quote;
+
+  /// When the company asked to cancel, while FLEET1 has not answered, and the
+  /// conversation about it.
+  final DateTime? cancelAskedAt;
+  final String? cancelRequestId;
+
+  /// False from an older server, which cannot take such a request.
+  final bool takesCancelRequests;
   final String? truckNumber;
   final String? driverName;
   final String? driverPhone;
@@ -77,6 +87,9 @@ class ShipmentModel {
     this.ewayBill,
     this.packagingType,
     this.quote,
+    this.cancelAskedAt,
+    this.cancelRequestId,
+    this.takesCancelRequests = false,
     this.truckNumber,
     this.driverName,
     this.driverPhone,
@@ -127,6 +140,9 @@ class ShipmentModel {
         : PriceQuote.fromJson(
             Map<String, dynamic>.from(json['price_quote'] as Map),
           ),
+    cancelAskedAt: DateTime.tryParse(json['cancel_asked_at']?.toString() ?? ''),
+    cancelRequestId: json['cancel_request_id'] as String?,
+    takesCancelRequests: json.containsKey('cancel_asked_at'),
     truckNumber: json['truck_number'] as String?,
     driverName: json['driver_name'] as String?,
     driverPhone: json['driver_phone'] as String?,
@@ -143,6 +159,11 @@ class ShipmentModel {
   bool get isActive => status != 'delivered' && status != 'cancelled';
 
   bool get isDelivered => status == 'delivered';
+
+  bool get _notPickedUp => status == 'pending' || status == 'assigned';
+  bool get isAskedToCancel => _notPickedUp && cancelAskedAt != null;
+  bool get canAskToCancel =>
+      takesCancelRequests && _notPickedUp && cancelAskedAt == null;
 
   /// The truck is driving to the pickup.
   bool get isComing =>

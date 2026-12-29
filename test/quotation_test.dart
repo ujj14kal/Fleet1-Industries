@@ -55,7 +55,7 @@ void main() {
       'Pune to Mumbai',
       'Open · 14ft',
       '₹18,000',
-      'New bookings use these prices',
+      'Your agreed prices with FLEET1',
       'Billing details taken from this quotation',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);

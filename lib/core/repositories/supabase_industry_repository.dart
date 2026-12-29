@@ -9,7 +9,6 @@ import '../../features/support/support.dart';
 import '../models/industry_models.dart';
 import '../models/payment_models.dart';
 import '../models/place.dart';
-import '../models/price_quote.dart';
 import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'backend_call.dart';
@@ -19,7 +18,7 @@ typedef _Json = Map<String, dynamic>;
 typedef _Query = PostgrestFilterBuilder<PostgrestList>;
 
 /// Calls the functions of Fleet-1/docs/ARCHITECTURE.md, section 5. The server
-/// checks every permission, price and status again.
+/// checks every permission and status again.
 class SupabaseIndustryRepository implements IndustryRepository {
   SupabaseIndustryRepository(
     this._client, {
@@ -71,27 +70,11 @@ class SupabaseIndustryRepository implements IndustryRepository {
   // ── Booking ──────────────────────────────────────────────
   @override
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking) async {
-    // Asking for a price twice is harmless.
+    // Checking twice is harmless.
     final q = _map(
-      await withRetries(() async {
-        try {
-          return await _maps({'action': 'quote', 'booking': booking});
-        } on RepositoryException catch (e) {
-          // A server without prices by road gives them by city distance.
-          if (e.message != 'Unknown maps request.') rethrow;
-          return _rpc('quote_booking', {'p_booking': booking});
-        }
-      }),
+      await withRetries(() => _maps({'action': 'quote', 'booking': booking})),
     );
-    return BookingQuote(
-      q['quote_id'] as String,
-      PriceQuote.fromJson({
-        ..._map(q['price_quote']),
-        // Google's distance, only for this screen. It is never saved.
-        'distance_km': ?q['road_km'],
-      }),
-      _time(q['expires_at']),
-    );
+    return BookingQuote(q['quote_id'] as String, _time(q['expires_at']));
   }
 
   @override
@@ -101,6 +84,20 @@ class SupabaseIndustryRepository implements IndustryRepository {
     );
     _changed();
     return s;
+  }
+
+  @override
+  Future<void> requestCancellation(
+    String shipmentId,
+    String reason,
+    String key,
+  ) async {
+    await _rpc('request_cancellation', {
+      'p_shipment_id': shipmentId,
+      'p_reason': reason,
+      'p_key': key,
+    });
+    _changed();
   }
 
   // ── Shipments ────────────────────────────────────────────
@@ -135,7 +132,6 @@ class SupabaseIndustryRepository implements IndustryRepository {
       delivered: n('delivered'),
       pending: n('pending'),
       unread: n('unread'),
-      monthSpend: n('month_spend'),
       toPay: n('to_pay'),
       overdue: n('overdue'),
       credit: n('credit'),

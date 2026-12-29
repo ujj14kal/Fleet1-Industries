@@ -7,7 +7,6 @@ import '../config/app_config.dart';
 import '../models/industry_models.dart';
 import '../models/payment_models.dart';
 import '../models/place.dart';
-import '../models/price_quote.dart';
 import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'sample_industry_repository.dart';
@@ -47,18 +46,18 @@ enum InvoiceFilter { all, unpaid, overdue, paid }
 /// The last five are the kinds of notification, named as the server names them.
 enum NoticeFilter { all, unread, booking, tracking, delivery, billing, support }
 
-/// The price the server is offering, valid until [expiresAt].
+/// A booking the server has checked, valid until [expiresAt]. It has no price:
+/// FLEET1 adds that later.
 class BookingQuote {
   final String id;
-  final PriceQuote price;
   final DateTime expiresAt;
-  const BookingQuote(this.id, this.price, this.expiresAt);
+  const BookingQuote(this.id, this.expiresAt);
 }
 
 /// Totals calculated by the server, never by downloading every booking.
 class DashboardSummary {
   final int total, active, inTransit, delivered, pending, unread;
-  final int monthSpend, toPay, overdue;
+  final int toPay, overdue;
 
   /// Money paid too much, kept for the next bill.
   final int credit;
@@ -69,7 +68,6 @@ class DashboardSummary {
     this.delivered = 0,
     this.pending = 0,
     this.unread = 0,
-    this.monthSpend = 0,
     this.toPay = 0,
     this.overdue = 0,
     this.credit = 0,
@@ -101,6 +99,13 @@ abstract interface class IndustryRepository {
   /// [key] is made once per booking and reused on every retry, so a double
   /// tap or a lost reply can never create a second booking.
   Future<ShipmentModel> createBooking(String quoteId, String key);
+
+  /// Customers never cancel by themselves: FLEET1 decides.
+  Future<void> requestCancellation(
+    String shipmentId,
+    String reason,
+    String key,
+  );
 
   Future<PageOf<ShipmentModel>> listShipments({
     ShipmentGroup group = ShipmentGroup.all,

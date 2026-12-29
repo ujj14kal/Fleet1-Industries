@@ -72,6 +72,12 @@ class ShipmentConfirmationScreen extends StatelessWidget {
                     'starts once a truck is assigned.',
                     style: F1Text.body.copyWith(color: F1Colors.ink2),
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'There is nothing to pay now. The bill will come on your '
+                    'Billing page.',
+                    style: F1Text.body.copyWith(color: F1Colors.ink2),
+                  ),
                   const SizedBox(height: 20),
                   F1Button.go(
                     'Track it',

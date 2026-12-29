@@ -301,16 +301,15 @@ class SampleStore {
       'load_type_required': loadType,
       'truck_type_required': truckType,
       'status': 'pending',
-      'price_quote': PricingService.quote(
-        pickupCity: from,
-        deliveryCity: to,
-        loadType: loadType,
-        weightKg: weight,
-        packages: packages,
-        truckTypeId: truckType,
-      ).toJson(),
+      'price_quote': null,
+      'cancel_asked_at': null,
     }, at: at);
   }
+
+  void askToCancel(String shipmentId, String requestId) =>
+      _shipments.firstWhere((r) => r['id'] == shipmentId)
+        ..['cancel_asked_at'] = DateTime.now().toIso8601String()
+        ..['cancel_request_id'] = requestId;
 
   void _assign(ShipmentModel s, String truck, String status) {
     final row = _shipments.firstWhere((r) => r['id'] == s.id);
@@ -331,7 +330,16 @@ class SampleStore {
     int days, {
     String? paidMethod,
   }) {
-    final s = _booking(from, to, goods, packages, weight, truckType, at);
+    final booked = _booking(from, to, goods, packages, weight, truckType, at);
+    _shipments.last['price_quote'] = PricingService.quote(
+      pickupCity: from,
+      deliveryCity: to,
+      loadType: truckType == null ? 'part_load' : 'full_load',
+      weightKg: weight,
+      packages: packages,
+      truckTypeId: truckType,
+    ).toJson();
+    final s = shipments.firstWhere((s) => s.id == booked.id);
     final done = at.add(Duration(days: days));
     _assign(s, 'DL 01 XX 0003', 'delivered');
     _log(s.id, 'picked_up', from, at.add(const Duration(days: 1)));
