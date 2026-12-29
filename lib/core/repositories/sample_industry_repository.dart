@@ -8,6 +8,7 @@ import '../../shared/constants/cities.dart';
 import '../data/sample_roads.dart';
 import '../data/sample_store.dart';
 import '../models/industry_models.dart';
+import '../models/order_transporter.dart';
 import '../models/payment_models.dart';
 import '../models/place.dart';
 import '../models/quotation_models.dart';
@@ -238,6 +239,116 @@ class SampleIndustryRepository implements IndustryRepository {
       recordedAt: offline
           ? start.subtract(const Duration(minutes: 47))
           : DateTime.now(),
+    );
+  }
+
+  // ── Orders by transporter ────────────────────────────────
+  /// Active, or delivered in the last week.
+  Iterable<ShipmentModel> get _shared => _store.shipments.where((s) {
+    if (s.currentTransporterId == null || s.status == 'cancelled') return false;
+    final proof = _store.proofs[s.id];
+    return s.isActive ||
+        proof != null &&
+            DateTime.now().difference(proof.deliveredAt).inDays < 7;
+  });
+
+  static OrderState _state(ShipmentModel s) => switch (s.status) {
+    'assigned' || 'handed_to_transporter' => OrderState.waiting,
+    'delivered' => OrderState.delivered,
+    _ => OrderState.onTheWay,
+  };
+
+  static Map<K, List<ShipmentModel>> _by<K>(
+    Iterable<ShipmentModel> rows,
+    K Function(ShipmentModel) key,
+  ) {
+    final groups = <K, List<ShipmentModel>>{};
+    for (final s in rows) {
+      (groups[key(s)] ??= []).add(s);
+    }
+    return groups;
+  }
+
+  @override
+  Future<List<OrderTransporter>> listOrderTransporters() async => [
+    for (final MapEntry(:key, value: orders) in _by(
+      _shared,
+      (s) => s.currentTransporterId!,
+    ).entries)
+      OrderTransporter(
+        id: key,
+        name: orders.first.transporterName!,
+        total: orders.length,
+        counts: {
+          for (final MapEntry(key: state, :value) in _by(
+            orders,
+            _state,
+          ).entries)
+            state: value.length,
+        },
+      ),
+  ]..sort((a, b) => b.total - a.total);
+
+  @override
+  Future<PageOf<TransporterOrder>> listTransporterOrders(
+    String transporterId, {
+    OrderState? state,
+    String search = '',
+    PageCursor? after,
+  }) async => _page(
+    _shared
+        .where(
+          (s) =>
+              s.currentTransporterId == transporterId &&
+              (state == null || _state(s) == state) &&
+              _has(search, [
+                s.displayCode,
+                s.goodsDescription,
+                s.receiverCity,
+                s.receiverName,
+                s.truckNumber ?? '',
+              ]),
+        )
+        .map((s) => TransporterOrder(s, _state(s))),
+    (o) => o.shipment.createdAt,
+    (o) => o.shipment.id,
+    after,
+    kPageSize,
+  );
+
+  @override
+  Stream<List<OrderTruck>> watchOrderTrucks() async* {
+    final start = DateTime.now();
+    while (true) {
+      final seconds = DateTime.now().difference(start).inSeconds;
+      yield [
+        for (final orders in _by(
+          _shared.where((s) => s.isTrackable),
+          (s) => s.truckNumber!,
+        ).values)
+          _truck(orders, seconds, start),
+      ];
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
+
+  OrderTruck _truck(List<ShipmentModel> orders, int seconds, DateTime start) {
+    final s = orders.first;
+    final offline = s.truckNumber == 'HR 55 XX 0002';
+    final at = _position(s, offline ? 0 : seconds, offline, start);
+    return OrderTruck(
+      id: s.truckNumber!,
+      number: s.truckNumber!,
+      transporterId: s.currentTransporterId!,
+      transporterName: s.transporterName!,
+      driverName: s.driverName,
+      driverPhone: s.driverPhone,
+      orders: orders.length,
+      shipmentId: orders.length == 1 ? s.id : null,
+      to: s.receiverCity,
+      position: at.position,
+      speedKmh: at.speedKmh,
+      recordedAt: at.recordedAt,
     );
   }
 

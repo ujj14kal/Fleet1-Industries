@@ -535,7 +535,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
                   ),
                 ),
                 if (canCall(s.receiverPhone))
-                  _CallButton(s.receiverName, s.receiverPhone),
+                  CallButton(s.receiverName, s.receiverPhone),
               ],
             ),
           ],
@@ -561,11 +561,13 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
                 F1Plate(s.truckNumber!)
               else
                 Text('Number plate not available yet', style: F1Text.sub),
+              if (s.transporterName case final transporter?)
+                Text('With $transporter', style: F1Text.sub),
             ],
           ),
         ),
         if (canCall(s.driverPhone))
-          _CallButton(name ?? 'the driver', s.driverPhone!),
+          CallButton(name ?? 'the driver', s.driverPhone!),
       ],
     );
   }
@@ -746,28 +748,6 @@ class _WaitingForTruck extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-/// Opens the phone's dialler, or says the number when there is no phone app.
-class _CallButton extends StatelessWidget {
-  const _CallButton(this.who, this.phone);
-  final String who;
-  final String phone;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: 'Call $who',
-    excludeSemantics: true,
-    onTap: () => callPhone(context, phone),
-    child: F1Button(
-      'Call',
-      kind: F1ButtonKind.ghost,
-      small: true,
-      expand: false,
-      onPressed: () => callPhone(context, phone),
-    ),
   );
 }
 

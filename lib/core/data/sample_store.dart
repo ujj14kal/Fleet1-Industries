@@ -247,7 +247,12 @@ class SampleStore {
       null,
       ago(1),
     );
-    _assign(quiet, 'HR 55 XX 0002', 'in_transit_to_receiver');
+    _assign(
+      quiet,
+      'HR 55 XX 0002',
+      'in_transit_to_receiver',
+      transporter: 'Example Express',
+    );
     _log(quiet.id, 'assigned', 'Gurgaon', ago(0, 20), 'Truck HR 55 XX 0002');
     _log(quiet.id, 'picked_up', 'Gurgaon', ago(0, 6));
     _log(quiet.id, 'in_transit_to_receiver', 'Gurgaon', ago(0, 5));
@@ -269,6 +274,40 @@ class SampleStore {
       route: '/m/shipment/${fresh.id}',
       at: ago(0, 2),
     );
+  }
+
+  /// As a big shop would see it: 300 more orders with one transporter and 200
+  /// with another, on six trucks.
+  void seedMany() {
+    final now = DateTime.now();
+    for (final (r, (transporter, truck, driver, to, count)) in const [
+      ('Sample Roadlines', 'DL 01 XX 1001', 'Sample Driver A', 'Mumbai', 80),
+      ('Sample Roadlines', 'DL 01 XX 1002', 'Sample Driver B', 'Jaipur', 70),
+      ('Sample Roadlines', 'DL 01 XX 1003', 'Sample Driver C', 'Lucknow', 65),
+      ('Sample Roadlines', null, '', 'Indore', 85),
+      ('Example Express', 'HR 55 XX 2001', 'Example Driver D', 'Surat', 90),
+      ('Example Express', 'HR 55 XX 2002', 'Example Driver E', 'Agra', 60),
+      ('Example Express', 'HR 55 XX 2003', 'Example Driver F', 'Kolkata', 50),
+    ].indexed) {
+      for (var i = 0; i < count; i++) {
+        final s = _booking(
+          'Delhi',
+          to,
+          const ['Shirts', 'Shoes', 'Kurtas'][i % 3],
+          1,
+          1.0 + i % 4,
+          null,
+          now.subtract(Duration(days: 1, seconds: (r * 100 + i) * 20)),
+        );
+        _assign(
+          s,
+          truck,
+          truck == null ? 'assigned' : 'in_transit_to_receiver',
+          transporter: transporter,
+          driver: driver,
+        );
+      }
+    }
   }
 
   ShipmentModel _booking(
@@ -312,12 +351,20 @@ class SampleStore {
     }, at: at);
   }
 
-  void _assign(ShipmentModel s, String truck, String status) {
+  void _assign(
+    ShipmentModel s,
+    String? truck,
+    String status, {
+    String transporter = 'Sample Roadlines',
+    String driver = 'Sample Driver',
+  }) {
     final row = _shipments.firstWhere((r) => r['id'] == s.id);
     row['truck_number'] = truck;
-    row['driver_name'] = 'Sample Driver';
-    row['driver_phone'] = '9000000003';
+    row['driver_name'] = truck == null ? null : driver;
+    row['driver_phone'] = truck == null ? null : '9000000003';
     row['status'] = status;
+    row['transporter_name'] = transporter;
+    row['current_transporter_id'] = 'sample-$transporter';
   }
 
   void _delivered(

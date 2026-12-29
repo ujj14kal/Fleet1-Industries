@@ -28,6 +28,9 @@ const shots = String.fromEnvironment('SHOTS');
 /// The part that shows in the Play Store pictures: `--dart-define=STORE=true`.
 const store = bool.fromEnvironment('STORE');
 
+/// 500 more orders, as a big shop would see it: `--dart-define=MANY=true`.
+const many = bool.fromEnvironment('MANY');
+
 void main() {
   // The old screens still use Material's icons.
   setUpAll(
@@ -39,6 +42,7 @@ void main() {
     testWidgets('picture of $shot', (tester) async {
       SharedPreferences.setMockInitialValues({});
       SampleStore.instance.seed();
+      if (many) SampleStore.instance.seedMany();
       industryRepository = SampleIndustryRepository();
       final kit = shot == 'kit';
       tester.view
