@@ -150,6 +150,11 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
         children: [
           F1Header.bar(
             title: 'Shipments',
+            action: F1IconButton(
+              F1Icons.fullTruck,
+              label: 'Orders by transporter',
+              onTap: () => context.push('/m/transporters'),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 14,

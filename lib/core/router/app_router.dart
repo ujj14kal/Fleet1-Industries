@@ -15,6 +15,8 @@ import '../../features/manufacturer/screens/m_notifications_screen.dart';
 import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
+import '../../features/manufacturer/screens/m_transporter_orders_screen.dart';
+import '../../features/manufacturer/screens/m_transporters_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/opening/opening.dart';
 import '../../features/support/api_requests_screen.dart';
@@ -86,6 +88,19 @@ final appRouter = GoRouter(
       path: '/m/invoice/:id',
       builder: (_, state) =>
           MInvoiceScreen(invoiceId: state.pathParameters['id']!),
+    ),
+    GoRoute(
+      path: '/m/transporters',
+      builder: (_, _) => const MTransportersScreen(),
+      routes: [
+        GoRoute(
+          path: ':id',
+          builder: (_, state) => MTransporterOrdersScreen(
+            transporterId: state.pathParameters['id']!,
+            search: state.uri.queryParameters['q'] ?? '',
+          ),
+        ),
+      ],
     ),
     GoRoute(
       path: '/m/shipment/:id',

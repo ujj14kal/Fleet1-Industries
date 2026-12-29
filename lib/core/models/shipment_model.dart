@@ -48,6 +48,9 @@ class ShipmentModel {
   final String? truckNumber;
   final String? driverName;
   final String? driverPhone;
+
+  /// Its name only, while the shipment is active and a week after delivery.
+  final String? transporterName;
   final DateTime createdAt;
   final DateTime? updatedAt;
 
@@ -93,6 +96,7 @@ class ShipmentModel {
     this.truckNumber,
     this.driverName,
     this.driverPhone,
+    this.transporterName,
     required this.createdAt,
     this.updatedAt,
     this.transporter,
@@ -146,6 +150,7 @@ class ShipmentModel {
     truckNumber: json['truck_number'] as String?,
     driverName: json['driver_name'] as String?,
     driverPhone: json['driver_phone'] as String?,
+    transporterName: json['transporter_name'] as String?,
     createdAt: DateTime.parse(json['created_at'] as String),
     updatedAt: json['updated_at'] != null
         ? DateTime.tryParse(json['updated_at'])

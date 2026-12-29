@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/support/api_requests.dart';
 import '../../features/support/support.dart';
 import '../models/industry_models.dart';
+import '../models/order_transporter.dart';
 import '../models/payment_models.dart';
 import '../models/place.dart';
 import '../models/quotation_models.dart';
@@ -262,45 +263,100 @@ class SupabaseIndustryRepository implements IndustryRepository {
   @override
   Stream<TruckPosition> watchTruck(ShipmentModel s) {
     if (!s.isTrackable) return const Stream.empty();
+    return _repeat(() async {
+      final p = await _call(
+        () async => await _client.rpc(
+          'get_truck_position',
+          params: {'p_shipment_id': s.id},
+        ),
+      );
+      if (p == null) {
+        throw const RepositoryException(
+          RepositoryException.noReport,
+          'The truck has not reported yet.',
+        );
+      }
+      return TruckPosition(
+        truckNumber: p['truck_number'] as String,
+        position: LatLng(
+          (p['latitude'] as num).toDouble(),
+          (p['longitude'] as num).toDouble(),
+        ),
+        speedKmh: (p['speed_kmh'] as num?)?.toDouble() ?? 0,
+        heading: (p['heading'] as num?)?.toDouble(),
+        remainingKm: (p['remaining_km'] as num?)?.toInt(),
+        recordedAt: _time(p['recorded_at']),
+      );
+    }, (truck) => truck.speedKmh >= 5 && !truck.isStale);
+  }
+
+  @override
+  Future<List<OrderTransporter>> listOrderTransporters() async => [
+    for (final row in _rows(await _rpc('list_order_transporters')))
+      OrderTransporter.fromJson(row),
+  ];
+
+  @override
+  Future<PageOf<TransporterOrder>> listTransporterOrders(
+    String transporterId, {
+    OrderState? state,
+    String search = '',
+    PageCursor? after,
+  }) async {
+    final text = search.trim();
+    final rows = _rows(
+      await _rpc('list_transporter_orders', {
+        'p_transporter_id': transporterId,
+        'p_state': state?.code,
+        'p_search': text.length < 3 ? null : text,
+        'p_before': after?.at.toUtc().toIso8601String(),
+        'p_before_id': after?.id,
+        'p_limit': kPageSize,
+      }),
+    );
+    return _page(
+      rows,
+      (row) => TransporterOrder(
+        ShipmentModel.fromJson(row),
+        OrderState.of(row['order_state'] as String?),
+      ),
+      kPageSize,
+    );
+  }
+
+  @override
+  Stream<List<OrderTruck>> watchOrderTrucks() => _repeat(
+    () async => [
+      for (final row in _rows(
+        await _call(() async => await _client.rpc('list_order_trucks')),
+      ))
+        OrderTruck.fromJson(row),
+    ],
+    (trucks) => trucks.any((t) => t.isMoving),
+  );
+
+  /// Asks again and again while someone listens: every [gpsEvery] when a truck
+  /// is [moving], else less often. After failures the waits grow.
+  Stream<T> _repeat<T>(Future<T> Function() question, bool Function(T) moving) {
     Timer? next;
     var failures = 0;
-    late final StreamController<TruckPosition> out;
+    late final StreamController<T> out;
     Future<void> ask() async {
       var wait = gpsEvery * 3;
       try {
         // Not repeated at once: the next question comes soon anyway.
-        final p = await _call(
-          () async => await _client.rpc(
-            'get_truck_position',
-            params: {'p_shipment_id': s.id},
-          ),
-        );
+        final answer = await question();
         failures = 0;
         if (out.isClosed) return;
-        if (p == null) {
-          throw const RepositoryException(
-            RepositoryException.noReport,
-            'The truck has not reported yet.',
-          );
-        }
-        final truck = TruckPosition(
-          truckNumber: p['truck_number'] as String,
-          position: LatLng(
-            (p['latitude'] as num).toDouble(),
-            (p['longitude'] as num).toDouble(),
-          ),
-          speedKmh: (p['speed_kmh'] as num?)?.toDouble() ?? 0,
-          heading: (p['heading'] as num?)?.toDouble(),
-          remainingKm: (p['remaining_km'] as num?)?.toInt(),
-          recordedAt: _time(p['recorded_at']),
-        );
-        if (truck.speedKmh >= 5 && !truck.isStale) wait = gpsEvery;
-        out.add(truck);
+        if (moving(answer)) wait = gpsEvery;
+        out.add(answer);
       } catch (e) {
         if (out.isClosed) return;
         out.addError(e);
         if (e is! RepositoryException) {
           wait *= math.min(++failures, 4) * (0.5 + _random.nextDouble());
+        } else {
+          failures = 0;
         }
         if (e is RepositoryException && e.code == 'INVALID_STATUS') {
           // Delivered or at a hub since the screen opened.
