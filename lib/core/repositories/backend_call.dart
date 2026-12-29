@@ -13,7 +13,7 @@ const _messages = {
   'NOT_FOUND': 'This was not found.',
   'INVALID_INPUT': 'Some details are missing or wrong.',
   'INVALID_STATUS': 'This shipment has already moved on. Refresh to see it.',
-  'QUOTE_EXPIRED': 'This price has expired.',
+  'QUOTE_EXPIRED': 'This took too long. Please try again.',
   'KEY_REUSED': 'Please try again.',
   'OVER_WEIGHT': 'This load is too heavy for this truck.',
 };
@@ -93,7 +93,7 @@ RepositoryException _refusal(String code, Object? details) {
   if (code == 'NO_RATE') {
     return const RepositoryException(
       'NO_RATE',
-      'FLEET1 has not set a price for this booking yet. Please contact FLEET1.',
+      'This booking cannot be made here yet. Please contact FLEET1.',
     );
   }
   final text = details?.toString() ?? '';

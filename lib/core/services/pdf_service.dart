@@ -95,7 +95,7 @@ class PdfService {
     'Packages': '${s.quantity ?? '-'} × ${s.packagingType ?? 'package'}',
     'Weight': s.weight == null ? '-' : formatKg(s.weight),
     'Booking type': s.loadTypeFullLabel,
-  }, _prices(s));
+  }, const {});
 
   static Future<Uint8List> deliveryProof(
     ShipmentModel s,

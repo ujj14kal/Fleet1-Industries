@@ -19,7 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 final store = SampleStore.instance;
 
-/// Can be slow, refuse a price, or lose the reply to a booking.
+/// Can be slow, refuse a booking, or lose the reply to a booking.
 class TestRepository extends SampleIndustryRepository {
   Object? quoteError, locationError, searchError;
 
@@ -197,7 +197,7 @@ void main() {
     await settle(tester);
     expect(find.text('Bengaluru → Mumbai'), findsOneWidget);
 
-    // An old shipment's place that FLEET1 cannot price has to be chosen again.
+    // An old shipment's place that FLEET1 cannot find has to be chosen again.
     appRouter.go('/m/create?from=Port+Blair&to=Mumbai');
     await settle(tester);
     expect(find.text('… → Mumbai'), findsOneWidget);
@@ -310,9 +310,7 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a refused price is explained, a double tap asks once', (
-    tester,
-  ) async {
+  testWidgets('a refusal is explained, a double tap asks once', (tester) async {
     await open(tester, trip);
     await fillRoute(tester);
     await fillLoad(tester);
@@ -331,7 +329,7 @@ void main() {
 
     repo.quoteError = null;
     await tap(tester, find.text('Review'));
-    expect(find.text('Review and price'), findsOneWidget);
+    expect(find.text('Review your booking'), findsOneWidget);
     expect(repo.asked, containsPair('pickup_city', 'Bengaluru'));
     expect(repo.asked, containsPair('pickup_state', 'Karnataka'));
     expect(repo.asked, containsPair('receiver_city', 'Mumbai'));
@@ -389,7 +387,7 @@ void main() {
     await settle(tester);
     expect(repo.bookingKeys, hasLength(2));
     expect(repo.bookingKeys.toSet(), hasLength(1), reason: 'the same booking');
-    expect(find.text('Review and price'), findsNothing);
+    expect(find.text('Review your booking'), findsNothing);
     AuthService.profile.value = null;
     await close(tester);
   });

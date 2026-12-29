@@ -149,11 +149,11 @@ class _MCreateTabState extends State<MCreateTab> {
   /// Problems of the step on screen, by field.
   Map<String, String> _errors = {};
 
-  /// Why no price could be given, and whether that is about weight. The link
+  /// Why it cannot be booked, and whether that is about weight. The link
   /// to the government rule is shown with a weight refusal.
   String? _refusal;
   bool _tooHeavy = false;
-  bool _pricing = false;
+  bool _checking = false;
 
   int get _goodsValue => int.tryParse(_value.text) ?? 0;
 
@@ -327,7 +327,7 @@ class _MCreateTabState extends State<MCreateTab> {
   }
 
   void _back() {
-    if (_step > 0 && !_pricing) _goTo(_step - 1);
+    if (_step > 0 && !_checking) _goTo(_step - 1);
   }
 
   /// Shows what is wrong on [step] and goes there. True when all is well.
@@ -353,8 +353,8 @@ class _MCreateTabState extends State<MCreateTab> {
   });
 
   Future<void> _next() async {
-    if (_pricing || !_passes(_step)) return;
-    if (_step == 3) return _seePrice();
+    if (_checking || !_passes(_step)) return;
+    if (_step == 3) return _review();
     final from = _step;
     if (from == 2 && !await _checkLoadType()) return;
     if (mounted && _step == from) _goTo(from + 1);
@@ -397,7 +397,7 @@ class _MCreateTabState extends State<MCreateTab> {
     return keep ?? false;
   }
 
-  Future<void> _seePrice() async {
+  Future<void> _review() async {
     // Every step again: the day may have changed since the first one.
     for (var step = 0; step < 4; step++) {
       if (!_passes(step)) return;
@@ -432,7 +432,7 @@ class _MCreateTabState extends State<MCreateTab> {
     };
     final BookingQuote quote;
     setState(() {
-      _pricing = true;
+      _checking = true;
       _refusal = null;
     });
     try {
@@ -449,7 +449,7 @@ class _MCreateTabState extends State<MCreateTab> {
       }
       return;
     } finally {
-      if (mounted) setState(() => _pricing = false);
+      if (mounted) setState(() => _checking = false);
     }
     if (!mounted) return;
     final root = Navigator.of(context, rootNavigator: true);
@@ -552,7 +552,7 @@ class _MCreateTabState extends State<MCreateTab> {
                 'Clear the form',
                 kind: F1ButtonKind.ghost,
                 small: true,
-                onPressed: _pricing ? null : _askReset,
+                onPressed: _checking ? null : _askReset,
               ),
             ],
           ],
@@ -613,7 +613,7 @@ class _MCreateTabState extends State<MCreateTab> {
                           label: 'Back to $name',
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: _pricing ? null : () => _goTo(i),
+                            onTap: _checking ? null : () => _goTo(i),
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -662,7 +662,7 @@ class _MCreateTabState extends State<MCreateTab> {
       action: F1Button.go(
         _step == 3 ? 'Review' : 'Next',
         expand: false,
-        loading: _pricing,
+        loading: _checking,
         onPressed: _next,
       ),
     );
@@ -1064,7 +1064,7 @@ class _MCreateTabState extends State<MCreateTab> {
       _mark(
         'refusal',
         F1Notice(
-          title: 'We could not get a price',
+          title: 'We could not check this booking',
           body: _refusal,
           kind: F1NoticeKind.error,
         ),

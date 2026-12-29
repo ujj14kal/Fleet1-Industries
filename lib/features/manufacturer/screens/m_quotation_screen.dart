@@ -103,9 +103,7 @@ class _MQuotationScreenState extends State<MQuotationScreen>
     if (q.isExpired)
       F1Notice(
         title: 'Expired on ${formatDate(q.validUntil!)}',
-        body: q.givesPrices
-            ? 'Its prices are used until you agree a new one with FLEET1.'
-            : q.documentOnly
+        body: q.givesPrices || q.documentOnly
             ? 'Ask FLEET1 for a new one.'
             : null,
         icon: F1Icons.time,
@@ -120,7 +118,7 @@ class _MQuotationScreenState extends State<MQuotationScreen>
     else
       F1Notice(
         title: q.givesPrices
-            ? 'New bookings use these prices'
+            ? 'Your agreed prices with FLEET1'
             : 'FLEET1 has changed your prices since this quotation',
         icon: q.givesPrices ? F1Icons.check : F1Icons.alert,
         kind: q.givesPrices ? F1NoticeKind.news : F1NoticeKind.warn,
@@ -167,8 +165,8 @@ class _MQuotationScreenState extends State<MQuotationScreen>
     ),
     const SizedBox(height: 8),
     Text(
-      'Each price is for one whole trip in one direction. Other routes use '
-      'FLEET1\'s standard rates.',
+      'Each price is for one whole trip in one direction. FLEET1 puts the '
+      'price of each booking on its bill.',
       style: F1Text.sub,
     ),
   ];

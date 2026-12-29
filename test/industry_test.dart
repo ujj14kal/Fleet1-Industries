@@ -278,7 +278,7 @@ void main() {
     await tap(tester, find.text('Next'));
   }
 
-  testWidgets('booking: price is shown before anything is booked', (
+  testWidgets('booking: a review comes before anything is booked', (
     tester,
   ) async {
     await open(tester, '/m/create');
@@ -303,7 +303,7 @@ void main() {
     await typeStop(tester, 'Name');
     await tap(tester, find.text('Review'));
 
-    expect(find.text('Review and price'), findsOneWidget);
+    expect(find.text('Review your booking'), findsOneWidget);
     expect(store.shipments.length, before);
 
     await tap(tester, find.textContaining('Confirm booking'));

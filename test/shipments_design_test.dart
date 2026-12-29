@@ -315,7 +315,8 @@ void main() {
       await open(tester, '/m/shipment/${store.shipments.first.id}');
       expect(find.text('Waiting for a truck'), findsOneWidget);
       expect(find.text('Track truck'), findsNothing);
-      expect(find.text('Available after delivery'), findsNWidgets(2));
+      expect(find.text('Available after delivery'), findsOneWidget);
+      expect(find.text('Comes after delivery'), findsOneWidget);
     });
 
     testWidgets('proof and invoice open after delivery', (tester) async {

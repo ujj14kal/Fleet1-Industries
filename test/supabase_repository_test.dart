@@ -398,35 +398,25 @@ void main() {
       'text': 'plot',
       'session': 'k',
     });
-    Map<String, Object?> quoted(int? km) => {
+    // FLEET1 adds the price later, so none has to come.
+    answer = (_) => json({
       'quote_id': 'q',
       'expires_at': '2030-01-01T00:00:00Z',
-      'price_quote': {
-        'distance_km': 0,
-        'freight': 200,
-        'handling': 0,
-        'gst_percent': 0,
-        'gst': 0,
-        'gst_treatment': 'forward',
-      },
-      'road_km': ?km,
-    };
-    answer = (_) => json(quoted(91));
-    final quote = await repo.quoteBooking({'quantity': 2});
-    expect((quote.id, quote.price.distanceKm), ('q', 91));
+      'price_quote': null,
+    });
+    expect((await repo.quoteBooking({'quantity': 2})).id, 'q');
     expect(jsonDecode(requests.last.body), {
       'action': 'quote',
       'booking': {'quantity': 2},
     });
-    // A server that does not price by road yet.
-    answer = (r) => r.url.path.endsWith('/maps')
-        ? refusal('INVALID_INPUT', 'Unknown maps request.')
-        : json(quoted(null));
-    expect((await repo.quoteBooking({'quantity': 2})).id, 'q');
-    expect(requests.last.url.path, endsWith('/rpc/quote_booking'));
-    // A fixed route price comes without a distance.
-    answer = (_) => json(quoted(null));
-    expect((await repo.quoteBooking({})).price.distanceKm, 0);
+    answer = (_) => json({'id': 's'});
+    await repo.requestCancellation('s', 'Order changed', 'k');
+    expect(requests.last.url.path, endsWith('/rpc/request_cancellation'));
+    expect(jsonDecode(requests.last.body), {
+      'p_shipment_id': 's',
+      'p_reason': 'Order changed',
+      'p_key': 'k',
+    });
     answer = (_) => json({
       'polyline': r'_p~iF~ps|U_ulLnnqC_mqNvxq`@',
       'km': 1400,

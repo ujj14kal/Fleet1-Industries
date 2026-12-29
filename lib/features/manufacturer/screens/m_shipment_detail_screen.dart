@@ -15,6 +15,7 @@ import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatKg, formatRupees, goBack;
+import 'm_shipment_cancel.dart';
 import 'm_shipment_parts.dart';
 
 class MShipmentDetailScreen extends StatefulWidget {
@@ -166,6 +167,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
               Text(news, style: F1Text.sub),
           ],
         ),
+        if (s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
         if (_code case final code?)
           _CodeCard(key: ValueKey(code.code), shipment: s, code: code),
         if (s.truckNumber != null)
@@ -281,7 +283,9 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           F1Row(
             title: 'Invoice',
             sub: _invoice == null
-                ? 'Available after delivery'
+                ? s.isDelivered
+                      ? 'FLEET1 is preparing your bill'
+                      : 'Comes after delivery'
                 : '${_invoice!.number} · ${_invoice!.statusLabel}',
             onTap: _invoice == null
                 ? null
@@ -323,30 +327,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           if (s.driverName != null) F1Fact('Driver', s.driverName!),
           if (s.driverPhone != null) F1Fact('Driver phone', s.driverPhone!),
         ]),
-        if (s.quote case final q?)
-          _section('Price agreed at booking', [
-            F1Fact('Freight', formatRupees(q.freight)),
-            if (q.handling > 0)
-              F1Fact('Package handling', formatRupees(q.handling)),
-            if (q.hasGst) F1Fact(q.gstLabel, formatRupees(q.gst)),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                spacing: 16,
-                children: [
-                  Flexible(child: Text('Total', style: F1Text.name)),
-                  Flexible(
-                    child: Text(
-                      formatRupees(q.total),
-                      textAlign: TextAlign.end,
-                      style: F1Text.name,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ]),
+        if (!s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
       ],
     );
   }
