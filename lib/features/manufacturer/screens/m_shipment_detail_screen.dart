@@ -167,6 +167,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
               Text(news, style: F1Text.sub),
           ],
         ),
+        if (s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
         if (_code case final code?)
           _CodeCard(key: ValueKey(code.code), shipment: s, code: code),
         if (s.truckNumber != null)
@@ -326,7 +327,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           if (s.driverName != null) F1Fact('Driver', s.driverName!),
           if (s.driverPhone != null) F1Fact('Driver phone', s.driverPhone!),
         ]),
-        ShipmentCancelRequest(shipment: s),
+        if (!s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
       ],
     );
   }

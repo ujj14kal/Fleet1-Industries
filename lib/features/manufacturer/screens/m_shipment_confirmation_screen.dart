@@ -75,7 +75,7 @@ class ShipmentConfirmationScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'There is nothing to pay now. The bill will come on your '
-                    'Billing page.',
+                    'Billing and payments page.',
                     style: F1Text.body.copyWith(color: F1Colors.ink2),
                   ),
                   const SizedBox(height: 20),

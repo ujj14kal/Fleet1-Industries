@@ -141,9 +141,10 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                   ],
                   const F1Notice(
                     title: 'Nothing to pay now',
+                    icon: F1Icons.check,
                     body:
                         'FLEET1 adds the price later. The bill will come on '
-                        'your Billing page.',
+                        'your Billing and payments page.',
                   ),
                   const SizedBox(height: F1Space.s24),
                   _section('Pickup', [
