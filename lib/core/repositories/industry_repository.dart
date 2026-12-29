@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:latlong2/latlong.dart';
 
+import '../../features/support/api_requests.dart';
 import '../../features/support/support.dart';
 import '../config/app_config.dart';
 import '../models/industry_models.dart';
@@ -93,6 +94,9 @@ String errorMessage(Object error) => error is RepositoryException
 abstract interface class IndustryRepository {
   /// Questions to FLEET1 and the answers.
   SupportDesk get support;
+
+  /// What the company's own system sent to the order API.
+  ApiDesk get orderApi;
 
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking);
 

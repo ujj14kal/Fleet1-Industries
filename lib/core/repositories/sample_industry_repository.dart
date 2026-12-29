@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import '../../features/support/api_requests.dart';
 import '../../features/support/support.dart';
 import '../../shared/constants/cities.dart';
 import '../data/sample_roads.dart';
@@ -26,6 +27,9 @@ class SampleIndustryRepository implements IndustryRepository {
 
   @override
   final SampleSupport support = SampleSupport();
+
+  @override
+  late final ApiDesk orderApi = SampleApiDesk(support);
 
   void _changed() => industryDataChanged.value++;
 

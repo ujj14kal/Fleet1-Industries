@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/support/api_requests.dart';
 import '../../features/support/support.dart';
 import '../models/industry_models.dart';
 import '../models/payment_models.dart';
@@ -33,6 +34,9 @@ class SupabaseIndustryRepository implements IndustryRepository {
 
   @override
   late final SupportDesk support = ServerSupport(_rpc);
+
+  @override
+  late final ApiDesk orderApi = ServerApiDesk(_rpc);
 
   void _changed() => industryDataChanged.value++;
 
