@@ -15,8 +15,11 @@ import '../../features/manufacturer/screens/m_notifications_screen.dart';
 import '../../features/manufacturer/screens/m_shipment_detail_screen.dart';
 import '../../features/manufacturer/screens/m_tags_screen.dart';
 import '../../features/manufacturer/screens/m_team_screen.dart';
+import '../../features/manufacturer/screens/m_transporter_orders_screen.dart';
+import '../../features/manufacturer/screens/m_transporters_screen.dart';
 import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/opening/opening.dart';
+import '../../features/support/api_requests_screen.dart';
 import '../../features/support/support_screens.dart';
 import '../models/shipment_model.dart';
 import '../repositories/industry_repository.dart';
@@ -24,6 +27,14 @@ import '../repositories/request_key.dart';
 import '../services/auth_service.dart';
 
 final rootKey = GlobalKey<NavigatorState>();
+
+SupportKit get _supportKit => SupportKit(
+  desk: industryRepository.support,
+  home: '/m',
+  newKey: newRequestKey,
+  errorText: errorMessage,
+  fresh: industryDataChanged,
+);
 
 final appRouter = GoRouter(
   navigatorKey: rootKey,
@@ -79,6 +90,19 @@ final appRouter = GoRouter(
           MInvoiceScreen(invoiceId: state.pathParameters['id']!),
     ),
     GoRoute(
+      path: '/m/transporters',
+      builder: (_, _) => const MTransportersScreen(),
+      routes: [
+        GoRoute(
+          path: ':id',
+          builder: (_, state) => MTransporterOrdersScreen(
+            transporterId: state.pathParameters['id']!,
+            search: state.uri.queryParameters['q'] ?? '',
+          ),
+        ),
+      ],
+    ),
+    GoRoute(
       path: '/m/shipment/:id',
       builder: (_, state) =>
           MShipmentDetailScreen(shipmentId: state.pathParameters['id']!),
@@ -96,14 +120,14 @@ final appRouter = GoRouter(
       ],
     ),
 
-    ...supportRoutes(
-      '/m',
-      (_) => SupportKit(
-        desk: industryRepository.support,
-        home: '/m',
-        newKey: newRequestKey,
-        errorText: errorMessage,
-        fresh: industryDataChanged,
+    ...supportRoutes('/m', (_) => _supportKit),
+    GoRoute(
+      path: '/m/api-requests',
+      redirect: (_, _) =>
+          (AuthService.profile.value?.canBook ?? true) ? null : '/m/profile',
+      builder: (_, _) => ApiRequestsScreen(
+        desk: industryRepository.orderApi,
+        kit: _supportKit,
       ),
     ),
 

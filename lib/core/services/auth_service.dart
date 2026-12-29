@@ -245,14 +245,24 @@ class AuthService {
   static Future<void> refreshCompany() async {
     final now = profile.value;
     if (AppConfig.useSampleData || now == null) return;
+    // Just loaded, for example when the app starts.
+    if (DateTime.now().difference(_companyAt) < const Duration(seconds: 10)) {
+      return;
+    }
     final company = await _loadCompany();
     // Someone else may have signed in meanwhile.
     if (profile.value?.id == now.id) _putCompany(company);
   }
 
-  static Future<CompanyProfile> _loadCompany() async => CompanyProfile.fromJson(
-    _map(await backendCall(() => _client.rpc<dynamic>('get_company_profile'))),
-  );
+  static DateTime _companyAt = DateTime(0);
+
+  static Future<CompanyProfile> _loadCompany() async {
+    final json = await backendCall(
+      () => _client.rpc<dynamic>('get_company_profile'),
+    );
+    _companyAt = DateTime.now();
+    return CompanyProfile.fromJson(_map(json));
+  }
 
   static Map<String, dynamic> _map(Object? json) =>
       Map<String, dynamic>.from(json as Map);

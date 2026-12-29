@@ -455,6 +455,8 @@ class _DriverCard extends StatelessWidget {
             children: [
               Text(name ?? 'Your truck', style: F1Text.rowName),
               F1Plate(shipment.truckNumber!),
+              if (shipment.transporterName case final transporter?)
+                Text('With $transporter', style: F1Text.sub),
             ],
           ),
         ),

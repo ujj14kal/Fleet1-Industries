@@ -464,10 +464,12 @@ class _MCreateTabState extends State<MCreateTab> {
     // while the locations are being saved.
     _reset();
     context.go('/m/confirm', extra: shipment);
+    List<SavedLocation>? saved; // Asked once for both.
     for (final location in toSave) {
       try {
         // The same place and person are not kept twice.
-        final known = (await industryRepository.listLocations()).any(
+        saved ??= await industryRepository.listLocations();
+        final known = saved.any(
           (l) =>
               l.type == location.type &&
               l.placeId == location.placeId &&

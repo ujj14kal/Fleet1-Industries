@@ -9,7 +9,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 750,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/tata_ace.png',
+    'img': 'assets/images/tata_ace.webp',
   },
   {
     'id': 'bolero_8ft',
@@ -17,7 +17,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 1000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/bolero.png',
+    'img': 'assets/images/bolero.webp',
   },
   {
     'id': 'open_10ft',
@@ -25,7 +25,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 2000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/open_small.png',
+    'img': 'assets/images/open_small.webp',
   },
   {
     'id': 'open_14ft',
@@ -33,7 +33,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 4000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/open_medium.png',
+    'img': 'assets/images/open_medium.webp',
   },
   {
     'id': 'container_10ft',
@@ -41,7 +41,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 2000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/container_small.png',
+    'img': 'assets/images/container_small.webp',
   },
   {
     'id': 'open_17ft',
@@ -49,7 +49,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 7000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.png',
+    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'open_19ft',
@@ -57,7 +57,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 9000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.png',
+    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'open_20ft',
@@ -65,7 +65,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 10000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.png',
+    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'open_22ft',
@@ -73,7 +73,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 12000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.png',
+    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'half_daala_32ft',
@@ -81,7 +81,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 15000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/daala.png',
+    'img': 'assets/images/daala.webp',
   },
   {
     'id': 'container_14ft',
@@ -89,7 +89,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 5000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.png',
+    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_17ft',
@@ -97,7 +97,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 7000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.png',
+    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_19ft',
@@ -105,7 +105,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 9000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.png',
+    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_20ft',
@@ -113,7 +113,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 10000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.png',
+    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_22ft',
@@ -121,7 +121,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 12000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.png',
+    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_32ft',
@@ -129,7 +129,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 20000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.png',
+    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'trailer_20ft',
@@ -137,7 +137,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 15000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.png',
+    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_22ft',
@@ -145,7 +145,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 18000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.png',
+    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_24ft',
@@ -153,7 +153,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 20000,
     'axles': 4,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.png',
+    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_28ft',
@@ -161,7 +161,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 25000,
     'axles': 4,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.png',
+    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_32ft',
@@ -169,7 +169,7 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 30000,
     'axles': 5,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.png',
+    'img': 'assets/images/trailer.webp',
   },
 ];
 
@@ -177,10 +177,10 @@ const double kFullLoadThresholdKg = 5000;
 
 /// Returns the image asset path for any truck_type string from Supabase.
 String truckImage(String? truckType) {
-  if (truckType == null) return 'assets/images/open_large.png';
+  if (truckType == null) return 'assets/images/open_large.webp';
   final match = kTruckCatalogue.firstWhere(
     (t) => t['id'] == truckType,
     orElse: () => <String, dynamic>{},
   );
-  return (match['img'] as String?) ?? 'assets/images/open_large.png';
+  return (match['img'] as String?) ?? 'assets/images/open_large.webp';
 }

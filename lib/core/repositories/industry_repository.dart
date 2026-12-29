@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:latlong2/latlong.dart';
 
+import '../../features/support/api_requests.dart';
 import '../../features/support/support.dart';
 import '../config/app_config.dart';
 import '../models/industry_models.dart';
+import '../models/order_transporter.dart';
 import '../models/payment_models.dart';
 import '../models/place.dart';
 import '../models/quotation_models.dart';
@@ -94,6 +96,9 @@ abstract interface class IndustryRepository {
   /// Questions to FLEET1 and the answers.
   SupportDesk get support;
 
+  /// What the company's own system sent to the order API.
+  ApiDesk get orderApi;
+
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking);
 
   /// [key] is made once per booking and reused on every retry, so a double
@@ -136,6 +141,21 @@ abstract interface class IndustryRepository {
 
   /// Position of the truck while it carries the shipment. Errors do not end it.
   Stream<TruckPosition> watchTruck(ShipmentModel shipment);
+
+  /// Which transporter has how many of the company's orders, most first.
+  Future<List<OrderTransporter>> listOrderTransporters();
+
+  /// [state] null means all. [search] works from 3 letters.
+  Future<PageOf<TransporterOrder>> listTransporterOrders(
+    String transporterId, {
+    OrderState? state,
+    String search = '',
+    PageCursor? after,
+  });
+
+  /// All trucks that carry the company's goods, in one question every few
+  /// seconds. Errors do not end it.
+  Stream<List<OrderTruck>> watchOrderTrucks();
 
   // Google Maps, always through the server, which keeps the key and the limits.
   /// [session] is one random id per search, from first letter to chosen place:

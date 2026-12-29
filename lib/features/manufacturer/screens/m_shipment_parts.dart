@@ -47,6 +47,28 @@ Future<void> callPhone(BuildContext context, String phone) async {
 /// True for a real number. The model puts a dash where there is none.
 bool canCall(String? phone) => phone != null && phone.contains(RegExp(r'\d'));
 
+/// Opens the phone's dialler, or says the number when there is no phone app.
+class CallButton extends StatelessWidget {
+  const CallButton(this.who, this.phone, {super.key});
+  final String who;
+  final String phone;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Call $who',
+    excludeSemantics: true,
+    onTap: () => callPhone(context, phone),
+    child: F1Button(
+      'Call',
+      kind: F1ButtonKind.ghost,
+      small: true,
+      expand: false,
+      onPressed: () => callPhone(context, phone),
+    ),
+  );
+}
+
 /// The whole page could not load. A refusal from the server has its own
 /// words; anything else is most likely the internet.
 class ShipmentLoadFailed extends StatelessWidget {

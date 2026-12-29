@@ -28,14 +28,6 @@
 	<true/>
 	<key>MinimumOSVersion</key>
 	<string>13.0</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Fleet1 needs camera access for document scanning and delivery confirmation.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Fleet1 uses your location in the background to continuously track active deliveries.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Fleet1 uses your location to show live shipment tracking to manufacturers and receivers.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Fleet1 needs photo library access to upload shipment documentation images.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -67,6 +67,29 @@ class MapPins {
     );
   }
 
+  static final _fleet = <Object, Future<BitmapDescriptor>>{};
+
+  /// One of many trucks on one map, with the number of [orders] on it. The
+  /// picture is turned here, not by the map, so the number stays upright.
+  static Future<BitmapDescriptor> fleet({
+    required int orders,
+    required double heading,
+    required bool stale,
+    required bool chosen,
+  }) {
+    final turned = (heading / 15).round() % 24;
+    return _fleet[(orders, turned, stale, chosen)] ??= _pin(
+      kFleetPinSize,
+      (c) => paintFleetPin(
+        c,
+        orders: orders,
+        heading: turned * 15.0,
+        stale: stale,
+        chosen: chosen,
+      ),
+    );
+  }
+
   /// Drawn at three times its size, so it is sharp on every phone.
   static Future<BitmapDescriptor> _pin(
     Size size,
@@ -102,6 +125,69 @@ class MapPins {
     shape(10, AppColors.primaryNavy);
     shape(3.5, AppColors.white);
   }
+}
+
+/// The truck stands in a circle around the middle; the number is at its
+/// upper right.
+const kFleetPinSize = Size(96, 72);
+
+void paintFleetPin(
+  Canvas canvas, {
+  required int orders,
+  required double heading,
+  bool stale = false,
+  bool chosen = false,
+}) {
+  final middle = kFleetPinSize.center(Offset.zero);
+  canvas
+    ..drawCircle(middle, 25, Paint()..color = AppColors.white)
+    ..drawCircle(
+      middle,
+      25,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = chosen ? 3 : 1
+        ..color = chosen ? AppColors.primaryAmber : AppColors.borderMedium,
+    )
+    ..save()
+    ..translate(middle.dx, middle.dy)
+    ..rotate(heading * math.pi / 180)
+    ..scale(.62)
+    ..translate(-kTruckSize.width / 2, -kTruckSize.height / 2);
+  paintTruck(canvas, stale: stale);
+  canvas.restore();
+  final number = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: '$orders',
+      style: const TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: AppColors.white,
+      ),
+    ),
+  )..layout();
+  final box = RRect.fromRectAndRadius(
+    Rect.fromLTWH(
+      middle.dx + 6,
+      2,
+      math.max(22, number.width + 12),
+      number.height + 5,
+    ),
+    const Radius.circular(12),
+  );
+  canvas
+    ..drawRRect(box.inflate(2), Paint()..color = AppColors.white)
+    ..drawRRect(
+      box,
+      Paint()..color = stale ? AppColors.textSecondary : AppColors.primaryNavy,
+    );
+  number.paint(
+    canvas,
+    box.center - Offset(number.width / 2, number.height / 2),
+  );
+  number.dispose();
 }
 
 /// The truck on the map, seen from above and facing north, so turning the

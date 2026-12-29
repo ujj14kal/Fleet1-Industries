@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fleet1_app/core/models/industry_models.dart';
+import 'package:fleet1_app/core/models/order_transporter.dart';
 import 'package:fleet1_app/core/models/payment_models.dart';
 import 'package:fleet1_app/core/models/shipment_model.dart';
 import 'package:fleet1_app/core/repositories/industry_repository.dart';
@@ -266,6 +267,52 @@ void main() {
     expect(requests, hasLength(3));
     final hub = ShipmentModel.fromJson(row({'status': 'at_hub'}));
     expect(await build().watchTruck(hub).isEmpty, isTrue);
+  });
+
+  test('orders by transporter: counts, one page, and all trucks', () async {
+    answer = (_) => json([
+      {
+        'id': 't1',
+        'transporter_name': 'Sample Roadlines',
+        'total': 3,
+        'counts': {'waiting': 2, 'delivered': 1, 'something_new': 4},
+      },
+    ]);
+    final all = await build().listOrderTransporters();
+    expect(all.single.counts, {OrderState.waiting: 2, OrderState.delivered: 1});
+
+    answer = (_) => json([
+      row({'order_state': 'not_delivered', 'transporter_name': 'Sample'}),
+    ]);
+    final page = await build().listTransporterOrders(
+      't1',
+      state: OrderState.notDelivered,
+      search: 'ab',
+    );
+    expect(page.items.single.state, OrderState.notDelivered);
+    expect(page.items.single.shipment.transporterName, 'Sample');
+    expect(jsonDecode(requests.last.body), {
+      'p_transporter_id': 't1',
+      'p_state': 'not_delivered',
+      'p_search': null, // Two letters are too few for the server.
+      'p_before': null,
+      'p_before_id': null,
+      'p_limit': 20,
+    });
+
+    answer = (_) => json([
+      {
+        'truck_id': 'k1',
+        'truck_number': 'XX 1',
+        'transporter_id': 't1',
+        'orders': 300,
+        'to': 'Jaipur',
+        'recorded_at': null,
+      },
+    ]);
+    final trucks = await build().watchOrderTrucks().first;
+    expect(requests.last.url.path, endsWith('/rpc/list_order_trucks'));
+    expect((trucks.single.orders, trucks.single.position), (300, null));
   });
 
   test(

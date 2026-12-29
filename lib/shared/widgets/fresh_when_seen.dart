@@ -15,6 +15,9 @@ mixin FreshWhenSeen<W extends StatefulWidget> on State<W> {
 
   void refresh();
 
+  /// Something may change unseen: the screen loads again when it is seen.
+  void markStale() => _stale = true;
+
   /// For work that must stop while nobody looks, such as asking for GPS.
   void onSeenChanged() {}
 

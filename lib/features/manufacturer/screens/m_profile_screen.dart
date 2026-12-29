@@ -19,7 +19,7 @@ class MProfileTab extends StatefulWidget {
 class _MProfileTabState extends State<MProfileTab> {
   ProfileModel? _profile;
   Object? _failed;
-  bool _leaving = false;
+  bool _leaving = false, _usesApi = false;
 
   @override
   void initState() {
@@ -40,9 +40,19 @@ class _MProfileTabState extends State<MProfileTab> {
               )
             : null;
       });
+      if (profile != null && profile.canBook) await _askApi();
     } catch (e) {
       if (mounted) setState(() => _failed = e);
     }
+  }
+
+  /// Only a company with a key for the order API sees that row. Trouble here
+  /// hides the row, nothing else.
+  Future<void> _askApi() async {
+    try {
+      final used = await industryRepository.orderApi.used();
+      if (mounted) setState(() => _usesApi = used);
+    } catch (_) {}
   }
 
   Future<void> _edit() async {
@@ -191,6 +201,13 @@ class _MProfileTabState extends State<MProfileTab> {
               'Ask FLEET1, and read the answers',
               () => context.push('/m/support'),
             ),
+            if (_usesApi)
+              _open(
+                F1Icons.units,
+                'API requests',
+                'What your own system sent, and what went wrong',
+                () => context.push('/m/api-requests'),
+              ),
             _open(
               F1Icons.settings,
               'Privacy policy',

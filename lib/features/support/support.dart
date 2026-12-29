@@ -8,10 +8,18 @@ enum SupportTopic {
   payment('Bill or payment'),
   account('Login or account'),
   app('App problem'),
-  other('Something else');
+  other('Something else'),
+
+  /// Cannot be chosen: it begins at a request to the order API.
+  api('API problem');
 
   final String label;
   const SupportTopic(this.label);
+
+  static final choices = [
+    for (final t in values)
+      if (t != api) t,
+  ];
 
   static SupportTopic parse(Object? name) =>
       values.firstWhere((t) => t.name == name, orElse: () => other);
@@ -43,6 +51,33 @@ class SupportMessage {
   );
 }
 
+/// A request of the company's own system to the order API, as it was reported.
+class ReportedRequest {
+  final String what;
+  final bool live;
+  final DateTime at;
+  final String? orderNumber, reason, message, requestId;
+  const ReportedRequest({
+    required this.what,
+    required this.live,
+    required this.at,
+    this.orderNumber,
+    this.reason,
+    this.message,
+    this.requestId,
+  });
+
+  factory ReportedRequest.fromJson(Map<String, dynamic> j) => ReportedRequest(
+    what: j['what'] as String,
+    live: j['live'] as bool,
+    at: DateTime.parse(j['at'] as String),
+    orderNumber: j['order_number'] as String?,
+    reason: (j['reason'] as Map?)?['name'] as String?,
+    message: j['message'] as String?,
+    requestId: j['request_id'] as String?,
+  );
+}
+
 class SupportRequest {
   /// [code] is what people say on the phone: `HELP-1A2B3C4D`.
   final String id, code, lastMessage;
@@ -50,6 +85,9 @@ class SupportRequest {
   final SupportStatus status;
   final DateTime lastMessageAt;
   final String? shipmentId, shipmentCode;
+
+  /// Only with [SupportTopic.api].
+  final ReportedRequest? reported;
 
   /// Oldest first. Empty in a list of requests.
   final List<SupportMessage> messages;
@@ -63,6 +101,7 @@ class SupportRequest {
     required this.lastMessageAt,
     this.shipmentId,
     this.shipmentCode,
+    this.reported,
     this.messages = const [],
   });
 
@@ -75,6 +114,9 @@ class SupportRequest {
     lastMessageAt: DateTime.parse(j['last_message_at'] as String),
     shipmentId: j['shipment_id'] as String?,
     shipmentCode: j['shipment_code'] as String?,
+    reported: j['api'] == null
+        ? null
+        : ReportedRequest.fromJson(Map<String, dynamic>.from(j['api'] as Map)),
     messages: [
       for (final m in j['messages'] as List? ?? const [])
         SupportMessage.fromJson(Map<String, dynamic>.from(m as Map)),
@@ -198,6 +240,7 @@ class SampleSupport implements SupportDesk {
     status: status,
     shipmentId: r.shipmentId,
     shipmentCode: r.shipmentCode,
+    reported: r.reported,
     lastMessage: body ?? r.lastMessage,
     lastMessageAt: body == null ? r.lastMessageAt : DateTime.now(),
     messages: [
@@ -236,6 +279,7 @@ class SampleSupport implements SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+    ReportedRequest? reported,
     required String key,
   }) => _once(key, () {
     final n = '${Random().nextInt(1 << 32).toRadixString(16)}${_all.length}';
@@ -249,6 +293,7 @@ class SampleSupport implements SupportDesk {
         lastMessageAt: DateTime.now(),
         shipmentId: shipmentId,
         shipmentCode: shipmentId == null ? null : 'your shipment',
+        reported: reported,
       ),
       SupportStatus.open,
       message,
