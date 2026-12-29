@@ -87,7 +87,8 @@ class _Keys {
   void done() => _for = null;
 }
 
-String _when(DateTime time) {
+/// `22 Dec, 9:05 am`
+String supportTime(DateTime time) {
   const months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -287,7 +288,7 @@ class _SupportScreenState extends State<SupportScreen> {
             children: [
               _StatusText(r.status),
               Text(
-                _when(r.lastMessageAt),
+                supportTime(r.lastMessageAt),
                 style: F1Text.fine.copyWith(color: F1Colors.ink3),
               ),
             ],
@@ -381,7 +382,7 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final t in SupportTopic.values)
+                    for (final t in SupportTopic.choices)
                       F1ChoicePill(
                         label: t.label,
                         selected: t == _topic,
@@ -557,7 +558,9 @@ class _SupportTalkScreenState extends State<SupportTalkScreen> {
             ),
         ],
       ),
-      for (final m in r.messages) _bubble(m),
+      if (r.reported case final q?) _reported(q),
+      for (final m in r.messages)
+        _bubble(m, r.topic == SupportTopic.api ? 'Your company' : 'You'),
       if (r.status == SupportStatus.solved)
         const F1Notice(
           kind: F1NoticeKind.news,
@@ -588,7 +591,19 @@ class _SupportTalkScreenState extends State<SupportTalkScreen> {
     );
   }
 
-  Widget _bubble(SupportMessage m) => Align(
+  Widget _reported(ReportedRequest q) => F1Panel(
+    padding: EdgeInsets.zero,
+    zones: [
+      F1Fact('Request', q.live ? q.what : '${q.what} (test)'),
+      if (q.orderNumber case final n?) F1Fact('Order', n),
+      F1Fact('Time', supportTime(q.at)),
+      if (q.reason case final why?) F1Fact('Reason', why),
+      if (q.message case final text?) F1Fact('Message', text),
+      if (q.requestId case final id?) F1Fact('Request id', id),
+    ],
+  );
+
+  Widget _bubble(SupportMessage m, String you) => Align(
     alignment: m.fromFleet1 ? Alignment.centerLeft : Alignment.centerRight,
     child: FractionallySizedBox(
       widthFactor: .85,
@@ -603,10 +618,10 @@ class _SupportTalkScreenState extends State<SupportTalkScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 4,
           children: [
-            Text(m.fromFleet1 ? 'FLEET1' : 'You', style: F1Text.label),
+            Text(m.fromFleet1 ? 'FLEET1' : you, style: F1Text.label),
             Text(m.body, style: F1Text.body),
             Text(
-              _when(m.at),
+              supportTime(m.at),
               style: F1Text.fine.copyWith(color: F1Colors.ink3),
             ),
           ],
