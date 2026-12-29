@@ -164,7 +164,6 @@ class _BootViewState extends State<BootView> with TickerProviderStateMixin {
     duration: const Duration(milliseconds: 85),
   );
   RoadArt? _art;
-  double _departure = double.infinity;
   bool _still = false;
   bool _fast = false;
 
@@ -196,7 +195,6 @@ class _BootViewState extends State<BootView> with TickerProviderStateMixin {
   void didUpdateWidget(BootView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.welcome && !oldWidget.welcome) _welcome();
-    if (widget.leaving && !oldWidget.leaving) _departure = _clock.value;
   }
 
   @override
@@ -288,7 +286,6 @@ class _BootViewState extends State<BootView> with TickerProviderStateMixin {
                                     end: _fast ? .93 : 1.05,
                                   ),
                                 ),
-                                _departure,
                                 roadHeight,
                               ),
                               willChange: !_still,

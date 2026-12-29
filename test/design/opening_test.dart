@@ -12,21 +12,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('rolling without slip during entry, cruise and departure', () {
-    Drive frame(int i) =>
-        Drive(i / 60, i / 60 - 1.4, i < 168 ? 0 : (i - 168) / 60);
-    for (var i = 1; i <= 207; i++) {
-      final a = frame(i - 1), b = frame(i);
-      final relative = b.road - a.road + b.advance - a.advance;
-      expect((b.radians - a.radians) * Drive.radius, closeTo(relative, 1e-9));
-      expect(relative, greaterThan(0));
+  test('the camera moves on without a jump, however long the wait', () {
+    for (var i = 1; i <= 240; i++) {
+      final step = Drive(i / 60, 0).road - Drive((i - 1) / 60, 0).road;
+      expect(step, inInclusiveRange(0, 4));
     }
-    expect(frame(15).pitch, isNegative);
-    expect(frame(50).pitch, isPositive);
-    expect(frame(80).pitch, closeTo(0, 1e-9));
-    expect(frame(180).pitch, isNegative);
-    final longWait = Drive(3600, -1, 0);
-    expect(longWait.zoom, Drive(3600, 0, 0).zoom);
+    expect(Drive(3600, -1).zoom, Drive(3600, 0).zoom);
   });
 
   Future<void> start(WidgetTester tester) async {

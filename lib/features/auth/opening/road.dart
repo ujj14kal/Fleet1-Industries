@@ -13,21 +13,16 @@ import 'settings.dart';
 part 'art.dart';
 part 'scenery.dart';
 
-/// Only the road listens to the continuous clock. The horizon, road, lights
-/// and vehicle all pass through the same camera transform.
+/// Only the road listens to the continuous clock. The horizon, road and
+/// lights all pass through the same camera transform.
 class RoadPainter extends CustomPainter with _Brush {
-  RoadPainter(
-    this.art,
-    this.clock,
-    this.reveal,
-    this.departure,
-    this.welcomeHeight,
-  ) : super(repaint: Listenable.merge([clock, reveal]));
+  RoadPainter(this.art, this.clock, this.reveal, this.welcomeHeight)
+    : super(repaint: Listenable.merge([clock, reveal]));
 
   final RoadArt art;
   final ValueListenable<double> clock;
   final Animation<double> reveal;
-  final double departure, welcomeHeight;
+  final double welcomeHeight;
   final _image = Paint()..filterQuality = FilterQuality.low;
   late double _half;
 
@@ -36,12 +31,10 @@ class RoadPainter extends CustomPainter with _Brush {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final t = clock.value;
-    final drive = Drive(t, reveal.value, math.max(0, t - departure));
+    final drive = Drive(clock.value, reveal.value);
     final unit = math.min(size.width / 1000, welcomeHeight / 960);
     final scale = unit * drive.zoom;
     final base = drive.contactY(size.height, welcomeHeight - unit * 162);
-    final truckX = (night ? -425 : -408) + drive.advance;
     _half = size.width / (2 * scale);
     _c = canvas;
     canvas.save();
@@ -61,8 +54,7 @@ class RoadPainter extends CustomPainter with _Brush {
       () => _c.drawImage(art.wayside, const Offset(0, -520), _image),
     );
     _repeat(920, drive.road * .53, _lamp);
-    _asphalt(drive, (size.height - base) / scale, truckX);
-    _vehicle(drive, truckX);
+    _asphalt(drive, (size.height - base) / scale);
     canvas.restore();
   }
 
@@ -77,45 +69,33 @@ class RoadPainter extends CustomPainter with _Brush {
     }
   }
 
-  void _light(Rect rect, bool beam, List<Color> fallback) {
+  void _light(Rect rect, List<Color> fallback) {
     final shader = art.shader;
     _c.save();
     _c.translate(rect.left, rect.top);
     final area = Offset.zero & rect.size;
+    final paint = Paint();
     if (shader != null) {
       shader
         ..setFloat(0, rect.width)
         ..setFloat(1, rect.height)
         ..setFloat(2, night ? 1 : 0)
-        ..setFloat(3, beam ? 1 : 0);
-      _c.drawRect(area, Paint()..shader = shader);
+        ..setFloat(3, 0);
+      paint.shader = shader;
     } else {
-      final paint = Paint()
-        ..shader = ui.Gradient.linear(
-          Offset.zero,
-          beam ? area.topRight : area.bottomLeft,
-          fallback,
-          beam ? null : const [0, .58, 1],
-        );
-      if (beam) {
-        _c.drawPath(
-          Path()
-            ..moveTo(0, area.height * .44)
-            ..lineTo(area.width, area.height * .68)
-            ..lineTo(area.width, area.height)
-            ..lineTo(0, area.height * .49)
-            ..close(),
-          paint,
-        );
-      } else {
-        _c.drawRect(area, paint);
-      }
+      paint.shader = ui.Gradient.linear(
+        Offset.zero,
+        area.bottomLeft,
+        fallback,
+        const [0, .58, 1],
+      );
     }
+    _c.drawRect(area, paint);
     _c.restore();
   }
 
   void _sky(double top, double distance) {
-    _light(Rect.fromLTRB(-_half, -top, _half, -182), false, const [
+    _light(Rect.fromLTRB(-_half, -top, _half, -182), const [
       F1Colors.navy,
       night ? Color(0xff101e3d) : Color(0xff748fae),
       night ? Color(0xff485d7b) : Color(0xffffd4a6),
@@ -196,7 +176,7 @@ class RoadPainter extends CustomPainter with _Brush {
 
   /// Stretch the falloff down through the copy. Foreground paint and grit
   /// are attached to the road, so they recede with it during the lift.
-  void _asphalt(Drive d, double depth, double truckX) {
+  void _asphalt(Drive d, double depth) {
     final p = d.pullback;
     final road = d.road;
     final dark = night ? const Color(0xff101c34) : const Color(0xff1b2943);
@@ -217,20 +197,6 @@ class RoadPainter extends CustomPainter with _Brush {
         ),
     );
     _rect(-_half, -54, _half * 2, 4, 0xa8bfcbda);
-    if (night) _tailReflection(truckX + 30);
-
-    final reflection = night
-        ? (Paint()
-            ..shader = ui.Gradient.linear(
-              Offset(truckX + 709, 0),
-              Offset(truckX + 990, 0),
-              const [Color(0x00fff1cc), Color(0x8afff1cc), Color(0x00fff1cc)],
-              const [0, .36, 1],
-            ))
-        : null;
-    if (reflection != null) {
-      _c.drawRect(Rect.fromLTWH(-_half, -54, _half * 2, 4), reflection);
-    }
     for (var x = -_half - (road - _half) % 282; x < _half + 12; x += 282) {
       final dash = Path()
         ..moveTo(x, 45)
@@ -239,7 +205,6 @@ class RoadPainter extends CustomPainter with _Brush {
         ..relativeLineTo(-160, 0)
         ..close();
       _shape(dash, 0xaaa8b9d2);
-      if (reflection != null) _c.drawPath(dash, reflection);
       _rect(x + 84, 17, 42, 1.8, 0x3b9fb0bf);
       _rect(x + 188, -21, 65, 1.5, 0x408594aa);
     }
@@ -288,78 +253,5 @@ class RoadPainter extends CustomPainter with _Brush {
         );
       }
     }
-  }
-
-  void _tailReflection(double lamp) {
-    _c.save();
-    _c.translate(lamp - 56, 5);
-    _c.scale(1, .14);
-    _c.drawCircle(
-      Offset.zero,
-      138,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          Offset.zero,
-          138,
-          const [Color(0x75ca453d), Color(0x2ba82532), Color(0x00a82532)],
-          const [0, .5, 1],
-        ),
-    );
-    _c.restore();
-  }
-
-  void _vehicle(Drive d, double truckX) {
-    _c.save();
-    _c.translate(truckX, -291);
-    const contact = Offset(381, 289);
-    _c.save();
-    _c.translate(contact.dx, contact.dy);
-    _c.scale(1, .071);
-    _c.drawCircle(
-      Offset.zero,
-      416,
-      Paint()
-        ..shader = ui.Gradient.radial(Offset.zero, 416, const [
-          Color(0xdd060f1e),
-          Color(0x00060f1e),
-        ]),
-    );
-    _c.restore();
-    _c.save();
-    _c.translate(381, 257);
-    _c.rotate(d.pitch);
-    _c.translate(-381, -257);
-    if (night) {
-      _light(const Rect.fromLTWH(718, 65, 430, 291), true, const [
-        Color(0x72fff1cc),
-        Color(0x00fff1cc),
-      ]);
-    }
-    _c.drawImageRect(
-      art.truck,
-      const Rect.fromLTWH(0, 0, 1480, 600),
-      const Rect.fromLTWH(0, 0, 740, 300),
-      _image,
-    );
-    if (night) _rect(706, 192, 11, 14, 0xfffff4d9);
-    _c.restore();
-
-    for (final x in Drive.axles) {
-      _c.drawOval(
-        Rect.fromCenter(center: Offset(x, 291), width: 91, height: 7),
-        _ink..color = const Color(0xaa07101e),
-      );
-      _c.save();
-      _c.translate(x, 257);
-      _c.rotate(d.radians);
-      _c.drawImageRect(
-        art.wheel,
-        const Rect.fromLTWH(0, 0, 200, 200),
-        Rect.fromCircle(center: Offset.zero, radius: Drive.radius),
-        _image,
-      );
-      _c.restore();
-    }
-    _c.restore();
   }
 }
