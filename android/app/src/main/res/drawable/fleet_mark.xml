@@ -5,8 +5,8 @@
     android:viewportWidth="2480" android:viewportHeight="2480">
     <group android:translateX="930" android:translateY="930">
         <path android:fillColor="#FFFFFF"
-            android:pathData="M62,0H558A62,62 0,0 1,620 62V558A62,62 0,0 1,558 620H62A62,62 0,0 1,0 558V62A62,62 0,0 1,62 0Z" />
+            android:pathData="M92,0H528A92,92 0,0 1,620 92V528A92,92 0,0 1,528 620H92A92,92 0,0 1,0 528V92A92,92 0,0 1,92 0Z" />
         <path android:fillColor="@color/fleet_navy"
-            android:pathData="M187 161H434V467H326V270H187Z" />
+            android:pathData="M187 164H433V466H323V272H187Z" />
     </group>
 </vector>
