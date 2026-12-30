@@ -129,12 +129,12 @@ class F1Logo extends StatelessWidget {
         ? ('#ffffff', '#1f2f58')
         : ('#1f2f58', '#ffffff');
     return SvgPicture.string(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2227 620">'
-      '<rect width="620" height="620" rx="62" fill="$main"/>'
-      '<path d="M187 161H434V467H326V270H187Z" fill="$inner"/>'
-      '<path d="M758 169H986V230H839V291H969V355H839V456H758ZM1026 169H1107V391H1247V456H1026ZM1278 169H1507V230H1359V279H1488V341H1359V391H1510V456H1278ZM1557 169H1786V230H1638V279H1767V341H1638V391H1789V456H1557ZM1809 169H2069V230H1980V456H1899V230H1809ZM2090 169H2227V456H2146V230H2090Z" fill="$main"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 849 242">'
+      '<rect width="241" height="242" rx="36" fill="$main"/>'
+      '<path d="M73 64H169V182H126V106H73Z" fill="$inner"/>'
+      '<path d="M278 67H367V92H311V117H360V141H311V180H278ZM382 67H414V155H468V180H382ZM480 67H569V92H512V111H562V135H512V155H571V180H480ZM589 67H678V92H621V111H671V135H621V155H680V180H589ZM687 67H788V92H753V180H721V92H687ZM796 67H849V180H817V92H796Z" fill="$main"/></svg>',
       height: height,
-      width: height * 2227 / 620,
+      width: height * 849 / 242,
       semanticsLabel: 'FLEET1',
     );
   }

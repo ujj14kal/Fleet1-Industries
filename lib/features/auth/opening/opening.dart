@@ -507,12 +507,12 @@ class _Mark extends CustomPainter {
   final Animation<double> animation;
   final Offset corner;
   static final _symbol = Path()
-    ..moveTo(187, 161)
-    ..lineTo(434, 161)
-    ..lineTo(434, 467)
-    ..lineTo(326, 467)
-    ..lineTo(326, 270)
-    ..lineTo(187, 270)
+    ..moveTo(73, 64)
+    ..lineTo(169, 64)
+    ..lineTo(169, 182)
+    ..lineTo(126, 182)
+    ..lineTo(126, 106)
+    ..lineTo(73, 106)
     ..close();
 
   @override
@@ -526,9 +526,9 @@ class _Mark extends CustomPainter {
       t,
     )!;
     canvas.translate(origin.dx, origin.dy);
-    canvas.scale(side / 620);
+    canvas.scale(side / 242);
     canvas.drawRRect(
-      RRect.fromLTRBR(0, 0, 620, 620, const Radius.circular(62)),
+      RRect.fromLTRBR(0, 0, 241, 242, const Radius.circular(36)),
       Paint()..color = F1Colors.onNavy,
     );
     canvas.drawPath(_symbol, Paint()..color = F1Colors.navy);
