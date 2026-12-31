@@ -23,6 +23,21 @@ String shipmentDay(DateTime at) {
   return DateFormat(thisYear ? 'd MMM' : 'd MMM yyyy', 'en_US').format(day);
 }
 
+/// `Today, about 4:35 pm`: the driving time after the truck's last report, up to
+/// the next five minutes.
+String arrivalWords(DateTime from, int minutes, {DateTime? now}) {
+  const step = 5 * 60 * 1000;
+  final end = from.add(Duration(minutes: minutes)).millisecondsSinceEpoch;
+  final at = DateTime.fromMillisecondsSinceEpoch((end / step).ceil() * step);
+  final today = now ?? DateTime.now();
+  final day = DateUtils.isSameDay(at, today)
+      ? 'Today'
+      : DateUtils.isSameDay(at, DateUtils.addDaysToDate(today, 1))
+      ? 'Tomorrow'
+      : shipmentDay(at);
+  return '$day, about ${shipmentTime(at)}';
+}
+
 /// The time for today, the day for anything older. Never split over two lines.
 String shipmentWhen(DateTime at) =>
     (DateUtils.isSameDay(at.toLocal(), DateTime.now())

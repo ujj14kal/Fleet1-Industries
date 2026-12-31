@@ -110,6 +110,16 @@ class TripRoad {
     );
   }
 
+  /// Google's driving time from the truck to the end of its road, in minutes.
+  /// Null while the truck is not on a road that is known, because the time of
+  /// another road would promise a wrong arrival.
+  int? get drivingLeft {
+    final p = _newest, road = now;
+    return p != null && road != null && _isOn(road, p.position)
+        ? ahead!.minutes
+        : null;
+  }
+
   static double _length(List<LatLng> line) {
     var sum = 0.0;
     for (var i = 1; i < line.length; i++) {

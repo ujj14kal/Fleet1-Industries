@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/industry_models.dart';
+import '../../../core/models/place.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/auth_service.dart';
@@ -59,6 +60,9 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
   ScrollController? _list;
   bool _loading = true, _loadingMore = false;
   Object? _gpsError;
+
+  /// Google's driving time from the truck to its next stop.
+  int? _minutes;
 
   @override
   void initState() {
@@ -163,6 +167,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
       _selected = s;
       _updates = [];
       _truck = null;
+      _minutes = null;
       _gpsError = null;
     });
     _watchGps(s);
@@ -281,6 +286,11 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
                 key: ValueKey(s.id),
                 shipment: s,
                 truck: _truck,
+                onDriving: (minutes) {
+                  if (_selected?.id == s.id) {
+                    setState(() => _minutes = minutes);
+                  }
+                },
                 covered: EdgeInsets.only(
                   top: chipsTop + 48,
                   bottom: height * math.min(_panelSize, _resting) + 6,
@@ -533,6 +543,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
   List<Widget> _details(ShipmentModel s) {
     return [
       for (final part in [
+        ?_arrival(s),
         if (s.truckNumber != null || s.driverName != null)
           _driver(s)
         else if (s.isActive)
@@ -588,6 +599,18 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
         if (canCall(s.driverPhone))
           CallButton(name ?? 'the driver', s.driverPhone!),
       ],
+    );
+  }
+
+  /// Only with a fresh report and Google's time for the road the truck is on.
+  Widget? _arrival(ShipmentModel s) {
+    final t = _truck, minutes = _minutes;
+    if (!s.isTrackable || s.isAtPickup || t == null) return null;
+    if (t.isStale || minutes == null) return null;
+    return ArrivalPanel(
+      s.isComing ? 'Expected at the pickup' : 'Expected in ${s.receiverCity}',
+      from: t.recordedAt,
+      minutes: minutes,
     );
   }
 
@@ -709,6 +732,40 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
 
 /// `22 Dec, 9:05 am`.
 String _dayTime(DateTime d) => '${shipmentDay(d)}, ${shipmentTime(d)}';
+
+/// When the truck should be there.
+class ArrivalPanel extends StatelessWidget {
+  const ArrivalPanel(
+    this.title, {
+    super.key,
+    required this.from,
+    required this.minutes,
+  });
+  final String title;
+
+  /// The truck's last report, and the driving time after it.
+  final DateTime from;
+  final int minutes;
+
+  @override
+  Widget build(BuildContext context) => F1Panel(
+    zones: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
+        children: [
+          Text(title, style: F1Text.sub),
+          Text(arrivalWords(from, minutes), style: F1Text.heading),
+          Text(
+            '${driveTimeOf(minutes)} of driving left, from Google Maps. '
+            'Traffic and stops can make it later.',
+            style: F1Text.sub,
+          ),
+        ],
+      ),
+    ],
+  );
+}
 
 class _Handle extends StatelessWidget {
   const _Handle();

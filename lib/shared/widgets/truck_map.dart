@@ -30,11 +30,16 @@ class TruckMap extends StatefulWidget {
   /// Parts of the map that other widgets cover. The trip and Google's logo stay
   /// clear of them.
   final EdgeInsets covered;
+
+  /// Google's driving time from the truck to its next stop, in minutes, each
+  /// time it changes. Null while it is not known.
+  final ValueChanged<int?>? onDriving;
   const TruckMap({
     super.key,
     required this.shipment,
     required this.truck,
     this.covered = EdgeInsets.zero,
+    this.onDriving,
   });
 
   @override
@@ -148,6 +153,19 @@ class _TruckMapState extends State<TruckMap>
     final points = _road.now?.points ?? const <LatLng>[];
     if (!identical(points, _motion.road)) _motion.road = points;
     _lines = _draw();
+    _tellDriving();
+  }
+
+  int? _told;
+
+  /// After the frame, because a report comes while the page is being built.
+  void _tellDriving() {
+    final minutes = widget.truck == null ? null : _road.drivingLeft;
+    if (minutes == _told) return;
+    _told = minutes;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onDriving?.call(_told);
+    });
   }
 
   Future<void> _loadTaken(TripRoad road) async {
