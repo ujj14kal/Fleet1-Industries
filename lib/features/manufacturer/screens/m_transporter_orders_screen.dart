@@ -39,6 +39,7 @@ class _MTransporterOrdersScreenState extends State<MTransporterOrdersScreen>
       search: _search,
       after: after,
     ),
+    size: kBookings,
   );
 
   @override
@@ -139,6 +140,11 @@ class _MTransporterOrdersScreenState extends State<MTransporterOrdersScreen>
               child: PagedListView(
                 controller: _list,
                 scroll: _scroll,
+                total: _search.isNotEmpty
+                    ? null
+                    : _state == null
+                    ? t?.total
+                    : t?.counts[_state],
                 emptyText: _search.isEmpty && _state == null
                     ? 'This transporter has none of your orders now.'
                     : 'Nothing matches. Try another filter or search.',

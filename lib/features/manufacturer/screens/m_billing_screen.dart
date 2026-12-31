@@ -31,12 +31,16 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
   late final _payments = PagedController<Payment>(
     (after) => industryRepository.listPayments(
       search: _paymentSearch.text,
+      days: _days,
       after: after,
     ),
   );
   final _invoiceSearch = TextEditingController();
   final _paymentSearch = TextEditingController();
   InvoiceFilter _filter = InvoiceFilter.all;
+
+  /// Payments of the last so many days, or all of them.
+  int? _days;
   DashboardSummary? _summary;
   CompanyQuotation? _quotation;
   int _tab = 0;
@@ -252,9 +256,24 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
             _payments.refresh(clear: true);
           },
         ),
+        F1Chips<int?>(
+          onNavy: false,
+          padding: EdgeInsets.zero,
+          chips: const [
+            (value: null, label: 'All', count: null),
+            (value: 30, label: 'Last 30 days', count: null),
+            (value: 90, label: 'Last 90 days', count: null),
+          ],
+          selected: _days,
+          onSelected: (days) {
+            if (days == _days) return;
+            setState(() => _days = days);
+            _payments.refresh(clear: true);
+          },
+        ),
       ],
     ),
-    empty: _paymentSearch.text.trim().isEmpty
+    empty: _paymentSearch.text.trim().isEmpty && _days == null
         ? const F1Empty(
             icon: F1Icons.time,
             title: 'No payments yet',

@@ -5,6 +5,7 @@ import '../../../core/models/industry_models.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
 import '../../../design/design.dart';
+import '../../../shared/paging/pages.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/industry_widgets.dart' show goBack;
 import '../../../shared/widgets/list_tools.dart' show matchesSearch;
@@ -20,6 +21,7 @@ class MTeamScreen extends StatefulWidget {
 
 class _MTeamScreenState extends State<MTeamScreen> with AsyncLoad<MTeamScreen> {
   List<TeamMember> _members = [];
+  TeamRole? _role;
   final _search = TextEditingController();
 
   @override
@@ -176,20 +178,28 @@ class _MTeamScreenState extends State<MTeamScreen> with AsyncLoad<MTeamScreen> {
   Widget _list() {
     final found = [
       for (final m in _members)
-        if (matchesSearch(_search.text, [
-          m.fullName,
-          m.email,
-          m.phone ?? '',
-          m.role.label,
-        ]))
+        if ((_role == null || m.role == _role) &&
+            matchesSearch(_search.text, [
+              m.fullName,
+              m.email,
+              m.phone ?? '',
+              m.role.label,
+            ]))
           m,
     ];
-    return ListView.separated(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: found.length + 1,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (_, i) => i > 0 ? _card(found[i - 1]) : _top(found.isEmpty),
+      children: [
+        _top(found.isEmpty),
+        const SizedBox(height: 12),
+        Pages(
+          items: found,
+          of: (_search.text, _role),
+          builder: (rows) =>
+              Column(spacing: 12, children: [for (final m in rows) _card(m)]),
+        ),
+      ],
     );
   }
 
@@ -203,12 +213,27 @@ class _MTeamScreenState extends State<MTeamScreen> with AsyncLoad<MTeamScreen> {
       ),
       const SizedBox(height: 10),
       F1ListHead('People', count: _members.length),
-      if (_members.length > 5)
+      if (_members.length > kRows) ...[
         AccountSearch(
           placeholder: 'Name, number, email or role',
           controller: _search,
           onSearch: () => setState(() {}),
         ),
+        const SizedBox(height: 12),
+        F1Chips<TeamRole?>(
+          onNavy: false,
+          padding: EdgeInsets.zero,
+          chips: [
+            (value: null, label: 'All', count: _members.length),
+            for (final r in TeamRole.values)
+              if (_members.where((m) => m.role == r).length case final n
+                  when n > 0 || r == _role)
+                (value: r, label: r.label, count: n),
+          ],
+          selected: _role,
+          onSelected: (r) => setState(() => _role = r),
+        ),
+      ],
       if (nobody) ...[
         const SizedBox(height: 12),
         const F1Empty(

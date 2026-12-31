@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/repositories/industry_repository.dart'
+    show PageCursor, PageOf;
 import '../../design/design.dart';
+import '../../shared/paging/paged_list.dart';
 import 'api_requests.dart';
 import 'support.dart';
 import 'support_screens.dart';
@@ -18,11 +21,19 @@ class ApiRequestsScreen extends StatefulWidget {
 }
 
 class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
-  List<ApiRequest>? _rows;
-  Object? _error;
-  bool _live = true, _problems = false;
-  bool _more = false, _loadingMore = false, _onTop = true;
-  int _run = 0;
+  bool _live = true, _problems = false, _onTop = true;
+  final _seen = <String, ApiRequest>{};
+  late final _list = PagedController<ApiRequest>((after) async {
+    final rows = await widget.desk.list(
+      live: _live,
+      problems: _problems,
+      after: after == null ? null : _seen[after.id],
+    );
+    if (rows.length < kApiPage) return PageOf(rows, null);
+    final last = rows.last;
+    _seen['${last.id}'] = last;
+    return PageOf(rows, PageCursor(last.at, '${last.id}'));
+  });
 
   @override
   void initState() {
@@ -36,51 +47,21 @@ class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final onTop = ModalRoute.isCurrentOf(context) ?? true;
-    if (onTop && !_onTop) _load();
+    if (onTop && !_onTop) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
     _onTop = onTop;
   }
 
   @override
   void dispose() {
     widget.kit.fresh.removeListener(_load);
+    _list.dispose();
     super.dispose();
   }
 
-  Future<List<ApiRequest>> _page([ApiRequest? after]) =>
-      widget.desk.list(live: _live, problems: _problems, after: after);
-
   Future<void> _load() async {
-    final run = ++_run;
-    try {
-      final rows = await _page();
-      if (!mounted || run != _run) return;
-      setState(() {
-        _rows = rows;
-        _more = rows.length >= kApiPage;
-        _loadingMore = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (mounted && run == _run) setState(() => _error = e);
-    }
-  }
-
-  Future<void> _loadMore() async {
-    final run = _run;
-    setState(() => _loadingMore = true);
-    try {
-      final page = await _page(_rows!.last);
-      if (!mounted || run != _run) return;
-      setState(() {
-        _rows = [..._rows!, ...page];
-        _more = page.length >= kApiPage;
-      });
-    } catch (e) {
-      if (mounted && run == _run) {
-        showF1Toast(context, widget.kit.errorText(e));
-      }
-    }
-    if (mounted && run == _run) setState(() => _loadingMore = false);
+    if (mounted) await _list.refresh();
   }
 
   /// Another choice: the old rows do not belong under it.
@@ -88,11 +69,8 @@ class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
     setState(() {
       _live = live ?? _live;
       _problems = problems ?? _problems;
-      _rows = null;
-      _error = null;
-      _more = _loadingMore = false;
     });
-    _load();
+    _list.refresh(clear: true);
   }
 
   Future<void> _report(ApiRequest r) async {
@@ -122,10 +100,13 @@ class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
           child: RefreshIndicator(
             color: F1Colors.navy,
             onRefresh: _load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(F1Space.gutter),
-              children: _content(),
+            child: ListenableBuilder(
+              listenable: _list,
+              builder: (context, _) => ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(F1Space.gutter),
+                children: _content(),
+              ),
             ),
           ),
         ),
@@ -134,7 +115,7 @@ class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
   );
 
   List<Widget> _content() {
-    final rows = _rows;
+    final rows = _list.rows, error = _list.error;
     return [
       Text(
         'What your own system sent to FLEET1 in the last 30 days, and what '
@@ -154,16 +135,16 @@ class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
         onChanged: (i) => _choose(live: i == 0),
       ),
       const SizedBox(height: 16),
-      if (rows == null && _error != null) ...[
+      if (rows.isEmpty && error != null) ...[
         F1Notice(
           kind: F1NoticeKind.error,
           icon: F1Icons.alert,
           title: 'This did not load',
-          body: widget.kit.errorText(_error!),
+          body: widget.kit.errorText(error),
         ),
         const SizedBox(height: 12),
         F1Button('Try again', onPressed: _choose),
-      ] else if (rows == null)
+      ] else if (!_list.loaded)
         Semantics(
           label: 'Loading',
           child: const F1Panel(zones: [F1Skeleton(), F1Skeleton()]),
@@ -178,16 +159,7 @@ class _ApiRequestsScreenState extends State<ApiRequestsScreen> {
         )
       else ...[
         F1Panel(zones: [for (final r in rows) _row(r)]),
-        if (_more)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: F1Button(
-              'Show more',
-              kind: F1ButtonKind.soft,
-              loading: _loadingMore,
-              onPressed: _loadMore,
-            ),
-          ),
+        PagedEnd(_list, padding: const EdgeInsets.only(top: 8)),
       ],
     ];
   }

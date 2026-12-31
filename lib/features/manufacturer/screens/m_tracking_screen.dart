@@ -873,6 +873,7 @@ class _FindShipmentState extends State<_FindShipment> {
       search: _text.text.trim().length < 3 ? '' : _text.text,
       after: after,
     ),
+    size: kBookings,
   );
 
   @override

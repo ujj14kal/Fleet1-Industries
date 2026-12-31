@@ -539,6 +539,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<Payment>> listPayments({
     String search = '',
+    int? days,
     PageCursor? after,
   }) => _table(
     'payments',
@@ -553,7 +554,19 @@ class SupabaseIndustryRepository implements IndustryRepository {
       paidAt: _time(p['paid_at']),
     ),
     after,
-    where: (q) => _search(q, search, ['invoice_number', 'gateway_reference']),
+    where: (q) => _search(
+      days == null
+          ? q
+          : q.gte(
+              'paid_at',
+              DateTime.now()
+                  .toUtc()
+                  .subtract(Duration(days: days))
+                  .toIso8601String(),
+            ),
+      search,
+      ['invoice_number', 'gateway_reference'],
+    ),
   );
 
   @override
@@ -623,6 +636,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   }) => _table(
     'notifications',
@@ -638,11 +652,15 @@ class SupabaseIndustryRepository implements IndustryRepository {
     ),
     after,
     ofCompany: false,
-    where: (q) => switch (filter) {
-      NoticeFilter.all => q,
-      NoticeFilter.unread => q.isFilter('read_at', null),
-      _ => q.eq('type', filter.name),
-    },
+    where: (q) => _search(
+      switch (filter) {
+        NoticeFilter.all => q,
+        NoticeFilter.unread => q.isFilter('read_at', null),
+        _ => q.eq('type', filter.name),
+      },
+      search,
+      ['title', 'body'],
+    ),
   );
 
   @override
