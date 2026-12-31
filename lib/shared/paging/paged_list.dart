@@ -76,7 +76,8 @@ class PagedController<T> extends ChangeNotifier {
       }
       turning = false;
     }
-    if (items.length > (_page + 1) * size) _page++;
+    // Never half a page that fills up later.
+    if (!_missing(1) && items.length > (_page + 1) * size) _page++;
     notifyListeners();
     // The rows after these are fetched before somebody asks for them.
     if (!_missing(1) || error != null) return;

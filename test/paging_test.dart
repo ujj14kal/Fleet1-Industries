@@ -75,6 +75,23 @@ void main() {
     expect(c.error, isNull);
   });
 
+  test('no signal in the middle of a page: not half a page', () async {
+    var down = true;
+    final c = PagedController(
+      numbers(45, fails: (from) => from > 0 && down),
+      size: 3,
+    );
+    await c.refresh();
+    for (var i = 0; i < 6; i++) {
+      await c.next();
+    }
+    expect(c.rows, [15, 16, 17]);
+    expect(c.error, isNotNull);
+    down = false;
+    await c.retry();
+    expect(c.rows, [18, 19, 20]);
+  });
+
   testWidgets('a list gets its buttons as soon as it is too long', (t) async {
     Future<void> show(int count, [Object? of]) => t.pumpWidget(
       MaterialApp(
