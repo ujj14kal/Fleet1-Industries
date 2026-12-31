@@ -232,7 +232,7 @@ void main() {
   testWidgets('going back keeps what was typed', (tester) async {
     await open(tester, trip);
     await fillRoute(tester);
-    await fillLoad(tester, '8400');
+    await fillLoad(tester, '7000');
     await tap(tester, find.text('Full truck'));
     await tap(tester, find.text('0 kg spare').first);
     shows(4);
@@ -254,7 +254,7 @@ void main() {
     await next(tester);
     await next(tester);
     await next(tester);
-    expect(find.text('8,400 kg · 100% full'), findsOneWidget);
+    expect(find.text('7,000 kg · 100% full'), findsOneWidget);
 
     // Another weight: the truck has to be chosen again.
     await tap(tester, find.bySemanticsLabel('Back to Load'));
