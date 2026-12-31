@@ -188,9 +188,15 @@ class _MProfileTabState extends State<MProfileTab> {
           padding: EdgeInsets.zero,
           zones: [
             _open(
+              F1Icons.alert,
+              'Report an issue',
+              'Tell FLEET1 what is wrong',
+              () => context.push('/m/support/new'),
+            ),
+            _open(
               F1Icons.settings,
               'Help and support',
-              'Ask FLEET1, and read the answers',
+              'Your issues, and the answers from FLEET1',
               () => context.push('/m/support'),
             ),
             if (_usesApi)

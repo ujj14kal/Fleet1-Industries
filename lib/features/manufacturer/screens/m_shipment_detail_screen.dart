@@ -10,7 +10,7 @@ import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/pdf_service.dart';
 import '../../../design/design.dart';
-import '../../support/support_screens.dart' show askAboutShipment;
+import '../../support/support_screens.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
@@ -218,6 +218,23 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             'Track truck',
             onPressed: () => context.go('/m/tracking?id=${s.id}'),
           ),
+        F1Button(
+          'Report an issue',
+          kind: F1ButtonKind.ghost,
+          onPressed: () => reportShipmentIssue(
+            context,
+            '/m',
+            id: s.id,
+            code: s.displayCode,
+            status: s.status,
+          ),
+        ),
+        ReportedIssues(
+          desk: industryRepository.support,
+          home: '/m',
+          fresh: industryDataChanged,
+          shipmentId: s.id,
+        ),
         F1Panel(
           padding: EdgeInsets.zero,
           zones: [
@@ -329,11 +346,6 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             onTap: _invoice == null
                 ? null
                 : () => context.push('/m/invoice/${_invoice!.id}'),
-          ),
-          F1Row(
-            title: 'Get help with this shipment',
-            sub: 'FLEET1 answers in this app',
-            onTap: () => askAboutShipment(context, '/m', s.id, s.displayCode),
           ),
         ]),
         _section('Pickup and delivery', [

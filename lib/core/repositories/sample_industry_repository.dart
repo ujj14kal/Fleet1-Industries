@@ -166,7 +166,7 @@ class SampleIndustryRepository implements IndustryRepository {
     }
     if (s.isAskedToCancel) return;
     final request = await support.open(
-      SupportTopic.booking,
+      SupportTopic.cancel,
       'Please cancel ${s.displayCode}. $reason',
       shipmentId: shipmentId,
       key: key,
