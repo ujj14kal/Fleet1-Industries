@@ -9,6 +9,7 @@ import 'package:fleet1_app/core/repositories/industry_repository.dart';
 import 'package:fleet1_app/core/repositories/sample_industry_repository.dart';
 import 'package:fleet1_app/core/router/app_router.dart';
 import 'package:fleet1_app/core/services/auth_service.dart';
+import 'package:fleet1_app/core/services/booking_draft.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
 import 'package:fleet1_app/design/design.dart';
 import 'package:fleet1_app/shared/widgets/location_form_sheet.dart';
@@ -140,8 +141,12 @@ Future<void> search(WidgetTester tester, String text) async {
 }
 
 Future<void> fillRoute(WidgetTester tester) async {
-  await choose(tester, find.text('Pickup address'), 'Bengaluru');
-  await choose(tester, find.text('Delivery address'), 'Mumbai');
+  await fillPickup(tester);
+  await fillReceiver(tester);
+}
+
+Future<void> fillPickup(WidgetTester tester) async {
+  await choose(tester, field('Pickup address'), 'Bengaluru');
   await type(tester, 'Address details (optional)', 'Gate 2');
   await type(tester, 'Contact name', 'Asha');
   await type(tester, 'Phone', '9000000006');
@@ -159,8 +164,10 @@ Future<void> fillLoad(WidgetTester tester, [String kg = '500']) async {
 }
 
 Future<void> fillReceiver(WidgetTester tester) async {
-  await type(tester, 'Name', 'Ravi');
+  await choose(tester, field('Delivery address'), 'Mumbai');
+  await type(tester, 'Receiver name', 'Ravi');
   await type(tester, 'Phone', '9000000007');
+  await next(tester);
 }
 
 const trip = '/m/create?from=Bengaluru&to=mumbai';
@@ -187,10 +194,10 @@ void main() {
     expect(appRouter.state.uri.toString(), '/m/create');
 
     // A change made by hand survives a visit to another tab.
-    await choose(tester, find.text('Delivery address'), 'Jaipur');
+    await choose(tester, field('Pickup address'), 'Jaipur');
     await tap(tester, find.text('Home'));
     await tap(tester, find.text('Create'));
-    expect(find.text('Bengaluru → Jaipur'), findsOneWidget);
+    expect(find.text('Jaipur → Mumbai'), findsOneWidget);
 
     // Asking for the same trip again works again.
     appRouter.go(trip);
@@ -209,7 +216,7 @@ void main() {
     tester,
   ) async {
     await open(tester, trip);
-    await choose(tester, find.text('Pickup address'), 'Bengaluru');
+    await choose(tester, field('Pickup address'), 'Bengaluru');
     expect(
       find.text('Sample address, Bengaluru, 1 Sample Road'),
       findsOneWidget,
@@ -228,18 +235,17 @@ void main() {
     await fillLoad(tester, '9000');
     await tap(tester, find.text('Full truck'));
     await tap(tester, find.text('0 kg spare').first);
-    await next(tester);
-    await fillReceiver(tester);
     shows(4);
 
     // The bar's button, the phone's own back, then a name on the road.
     await tap(tester, find.bySemanticsLabel('Back'));
     shows(3);
+    expect(textOf(tester, 'Goods'), 'Test goods');
     await tester.binding.handlePopRoute();
     await settle(tester);
     shows(2);
-    expect(textOf(tester, 'Goods'), 'Test goods');
-    await tap(tester, find.bySemanticsLabel('Back to Route'));
+    expect(textOf(tester, 'Receiver name'), 'Ravi');
+    await tap(tester, find.bySemanticsLabel('Back to Pickup'));
     shows(1);
     expect(
       find.text('Sample address, Bengaluru, 1 Sample Road'),
@@ -247,17 +253,16 @@ void main() {
     );
     await next(tester);
     await next(tester);
-    expect(find.text('9,000 kg · 100% full'), findsOneWidget);
     await next(tester);
-    expect(textOf(tester, 'Name'), 'Ravi');
+    expect(find.text('9,000 kg · 100% full'), findsOneWidget);
 
     // Another weight: the truck has to be chosen again.
     await tap(tester, find.bySemanticsLabel('Back to Load'));
     await type(tester, 'Total weight', '9500');
     await type(tester, 'Value of the goods', '60000');
     await next(tester);
-    await next(tester);
-    shows(3);
+    await tap(tester, find.text('Review'));
+    shows(4);
     expect(find.text('Choose a truck.'), findsOneWidget);
     await close(tester);
   });
@@ -267,7 +272,6 @@ void main() {
     expect(find.text('Clear the form'), findsNothing);
     await open(tester, trip);
     await fillRoute(tester);
-    await next(tester);
     await type(tester, 'Goods', 'Test goods');
     await tap(tester, find.text('Clear the form'));
     await tap(tester, find.text('Keep it'));
@@ -284,15 +288,15 @@ void main() {
     await open(tester, trip);
     await fillRoute(tester);
     await fillLoad(tester, '7000');
-    await next(tester);
+    await tap(tester, find.text('Review'));
     expect(find.text('Full truck may suit this better'), findsOneWidget);
     await tap(tester, find.text('Switch to full truck'));
-    shows(3);
+    shows(4);
     expect(find.text('Choose a truck'), findsWidgets);
     await tap(tester, find.text('Part load'));
-    await next(tester);
+    await tap(tester, find.text('Review'));
     await tap(tester, find.text('Keep part load'));
-    shows(4);
+    expect(find.text('Review your booking'), findsOneWidget);
     await close(tester);
   });
 
@@ -300,13 +304,13 @@ void main() {
     await open(tester, trip);
     await fillRoute(tester);
     await fillLoad(tester, '30001');
-    shows(2);
+    shows(3);
     expect(find.text('Too heavy for one truck.'), findsOneWidget);
     expect(find.text('See the official government rule'), findsOneWidget);
     await type(tester, 'Total weight', '30000');
     await type(tester, 'Value of the goods', '60000');
     await next(tester);
-    shows(3);
+    shows(4);
     await close(tester);
   });
 
@@ -314,8 +318,6 @@ void main() {
     await open(tester, trip);
     await fillRoute(tester);
     await fillLoad(tester);
-    await next(tester);
-    await fillReceiver(tester);
     repo.quoteError = const RepositoryException(
       RepositoryException.overWeight,
       'Too much.',
@@ -349,7 +351,8 @@ void main() {
     );
     await tap(tester, find.text('Edit details'));
     shows(4);
-    expect(textOf(tester, 'Name'), 'Ravi');
+    await tap(tester, find.bySemanticsLabel('Back to Delivery'));
+    expect(textOf(tester, 'Receiver name'), 'Ravi');
     await close(tester);
   });
 
@@ -369,8 +372,6 @@ void main() {
     await open(tester, trip);
     await fillRoute(tester);
     await fillLoad(tester);
-    await next(tester);
-    await fillReceiver(tester);
     await tap(tester, find.text('Review'));
     expect(repo.asked, containsPair('goods_value', 60000));
     await tester.dragUntilVisible(
@@ -389,6 +390,235 @@ void main() {
     expect(repo.bookingKeys.toSet(), hasLength(1), reason: 'the same booking');
     expect(find.text('Review your booking'), findsNothing);
     AuthService.profile.value = null;
+    await close(tester);
+  });
+
+  // ── Not asked twice ──
+  void signIn(ProfileModel me) {
+    AuthService.profile.value = store.profile = me;
+    addTearDown(() => AuthService.profile.value = null);
+  }
+
+  testWidgets('the person who books is the contact at pickup', (tester) async {
+    signIn(
+      store.profile!.change(fullName: 'Asha Verma', phone: '+919000000001'),
+    );
+    await open(tester, '/m/create');
+    expect(textOf(tester, 'Contact name'), 'Asha Verma');
+    expect(textOf(tester, 'Phone'), '9000000001');
+    expect(find.textContaining('From your profile'), findsOneWidget);
+    expect(find.text('Clear the form'), findsNothing);
+    await type(tester, 'Contact name', 'Somebody Else');
+    expect(find.textContaining('From your profile'), findsNothing);
+    await tap(tester, find.text('Clear the form'));
+    await tap(tester, find.text('Clear'));
+    expect(textOf(tester, 'Contact name'), 'Asha Verma');
+    await close(tester);
+  });
+
+  testWidgets('a saved place found on Google brings its contact', (
+    tester,
+  ) async {
+    signIn(store.profile!.change(fullName: 'Asha Verma', phone: '9000000001'));
+    for (final (type, city) in [('pickup', 'Pune'), ('delivery', 'Agra')]) {
+      await repo.saveLocation(
+        SavedLocation(
+          id: city,
+          type: type,
+          label: 'Our place',
+          contactName: 'Meera',
+          phone: '9000000008',
+          address: 'Shop 9',
+          city: city,
+          pincode: '411001',
+          placeId: city,
+          instructions: 'Gate 9',
+        ),
+      );
+    }
+    await open(tester, '/m/create');
+    await choose(tester, field('Pickup address'), 'Pune');
+    expect(textOf(tester, 'Contact name'), 'Meera');
+    expect(textOf(tester, 'Address details (optional)'), 'Gate 9');
+    await tap(tester, field('Pickup date'));
+    await tap(tester, find.text('OK'));
+    await next(tester);
+    // But not over one that was typed.
+    await type(tester, 'Receiver name', 'Ravi');
+    await choose(tester, field('Delivery address'), 'Agra');
+    expect(textOf(tester, 'Receiver name'), 'Ravi');
+    await close(tester);
+  });
+
+  testWidgets('the form is still there after the phone closed the app', (
+    tester,
+  ) async {
+    signIn(store.profile!);
+    await open(tester, trip);
+    await fillRoute(tester);
+    await type(tester, 'Goods', 'Test goods');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await settle(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(const SizedBox());
+
+    await open(tester, '/m/create');
+    expect(find.text('Bengaluru → Mumbai'), findsOneWidget);
+    expect(textOf(tester, 'Contact name'), 'Asha');
+    await next(tester);
+    expect(textOf(tester, 'Receiver name'), 'Ravi');
+    await next(tester);
+    expect(textOf(tester, 'Goods'), 'Test goods');
+
+    // Not for the next person.
+    await tester.pumpWidget(const SizedBox());
+    signIn(ProfileModel(id: 'other', fullName: 'Ravi', role: 'manufacturer'));
+    await open(tester, '/m/create');
+    expect(find.text('Your route'), findsOneWidget);
+    expect(await BookingDraft.load(store.profile!.id), isNull);
+    await close(tester);
+  });
+
+  testWidgets('nothing is kept once it is sent, nor after signing out', (
+    tester,
+  ) async {
+    signIn(store.profile!);
+    final me = store.profile!.id;
+    await open(tester, trip);
+    await fillRoute(tester);
+    expect(await BookingDraft.load(me), isNotNull);
+    await fillLoad(tester);
+    await tap(tester, find.text('Review'));
+    await tap(tester, find.textContaining('Confirm booking'));
+    expect(find.text('Shipment booked'), findsOneWidget);
+    expect(await BookingDraft.load(me), isNull);
+    await BookingDraft.save(me, {'goods': 'x'});
+    await AuthService.signOut();
+    expect(await BookingDraft.load(me), isNull);
+    await close(tester);
+  });
+
+  // ── The owner's one look at the billing details ──
+  const unseen = CompanyProfile(
+    name: 'Sample',
+    address: '1 Road',
+    city: 'Pune',
+    state: 'Maharashtra',
+    pincode: '411001',
+    gstRegistered: false,
+    reviewed: false,
+  );
+
+  testWidgets('before the first booking the owner checks the company, once', (
+    tester,
+  ) async {
+    signIn(store.profile!.change(company: unseen));
+    await open(tester, trip);
+    await fillRoute(tester);
+    await fillLoad(tester);
+    await tap(tester, find.text('Review'));
+    expect(find.text('Check your company details'), findsOneWidget);
+    expect(find.text('1 Road'), findsOneWidget);
+
+    // Going back keeps the booking.
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    shows(4);
+    await tap(tester, find.text('Review'));
+    await tap(tester, find.text('Correct, continue'));
+    expect(find.text('Review your booking'), findsOneWidget);
+    expect(AuthService.profile.value!.company.reviewed, isTrue);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tap(tester, find.text('Review'));
+    expect(find.text('Check your company details'), findsNothing);
+    expect(find.text('Review your booking'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('wrong details: edit, save, and the booking goes on', (
+    tester,
+  ) async {
+    signIn(store.profile!.change(phone: '9000000001', company: unseen));
+    await open(tester, trip);
+    await fillRoute(tester);
+    await fillLoad(tester);
+    await tap(tester, find.text('Review'));
+    await tap(tester, find.text('Edit'));
+    await type(tester, 'Billing address', '2 New Road');
+    await tap(tester, find.text('Save changes'));
+    expect(find.text('Review your booking'), findsOneWidget);
+    expect(store.profile!.company.address, '2 New Road');
+    await tap(tester, find.textContaining('Confirm booking'));
+    expect(find.text('Shipment booked'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a booker is told where the bills go, and can book', (
+    tester,
+  ) async {
+    signIn(
+      ProfileModel(
+        id: 'b',
+        fullName: 'Bela',
+        companyName: 'Sample',
+        role: 'manufacturer',
+        teamRole: TeamRole.booker,
+        company: unseen,
+      ),
+    );
+    await open(tester, trip);
+    await fillRoute(tester);
+    await fillLoad(tester);
+    await tap(tester, find.text('Review'));
+    expect(
+      find.textContaining('Sample, 1 Road, Pune, Maharashtra, 411001'),
+      findsOneWidget,
+    );
+    await tap(tester, find.textContaining('Confirm booking'));
+    expect(find.text('Shipment booked'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the address of the quotation is filled in for the owner', (
+    tester,
+  ) async {
+    signIn(
+      store.profile!.change(
+        phone: '9000000001',
+        company: CompanyProfile.fromJson({
+          'name': 'Sample',
+          'missing': ['address', 'city', 'state', 'pincode', 'gst'],
+          'reviewed': false,
+          'suggested': {
+            'address': 'Plot 1, Example Area',
+            'city': 'Jaipur',
+            'state': 'Rajasthan',
+            'pincode': '302013',
+            'quotation': 'Q-7',
+          },
+        }),
+      ),
+    );
+    await open(tester, trip);
+    await fillRoute(tester);
+    await fillLoad(tester);
+    await tap(tester, find.text('Review'));
+    await tap(tester, find.textContaining('Confirm booking'));
+    expect(
+      find.text('Address filled in from your quotation Q-7'),
+      findsOneWidget,
+    );
+    expect(textOf(tester, 'Billing address'), 'Plot 1, Example Area');
+    expect(textOf(tester, 'PIN code'), '302013');
+    expect(store.profile!.company.address, isNull);
+    await tap(tester, find.text('No'));
+    await tap(tester, find.text('Save changes'));
+    await settle(tester);
+    expect(find.text('Shipment booked'), findsOneWidget);
+    expect(store.profile!.company.city, 'Jaipur');
     await close(tester);
   });
 
@@ -412,20 +642,21 @@ void main() {
     await open(tester, trip);
     await tap(tester, find.text('Save this pickup location'));
     // Only delivery places are offered for the delivery.
-    await tap(tester, find.text('Pickup address'));
+    await tap(tester, field('Pickup address'));
     expect(find.text('Saved places'), findsNothing);
     await tester.tapAt(const Offset(10, 10));
     await settle(tester);
-    await fillRoute(tester);
-    await fillLoad(tester);
-    await next(tester);
+    await fillPickup(tester);
     await tap(tester, field('Delivery address'));
     await tap(tester, find.text('Pune shop'));
-    expect(textOf(tester, 'Name'), 'Meera');
+    expect(textOf(tester, 'Receiver name'), 'Meera');
     expect(textOf(tester, 'Phone'), '9000000008');
     expect(textOf(tester, 'Delivery address'), 'Shop 9');
     expect(find.text('Save this receiver'), findsNothing);
     expect(textOf(tester, 'Address details (optional)'), 'Behind the bank');
+
+    await next(tester);
+    await fillLoad(tester);
 
     // The booking is shown at once, even when saving the location is slow.
     final saving = repo.savingLocation = Completer<void>();
@@ -454,8 +685,6 @@ void main() {
     await tap(tester, find.text('Save this pickup location'));
     await fillRoute(tester);
     await fillLoad(tester);
-    await next(tester);
-    await fillReceiver(tester);
     await tap(tester, find.text('Review'));
     await tap(tester, find.textContaining('Confirm booking'));
     expect((await repo.listLocations()).length, 2);
@@ -463,17 +692,17 @@ void main() {
     // One saved by an older version is found on Google once, then kept.
     await repo.saveLocation(place('old', 'Old shop', null));
     await tap(tester, find.text('Book another'));
-    await fillRoute(tester);
-    await fillLoad(tester);
-    await next(tester);
+    await fillPickup(tester);
     await tap(tester, field('Delivery address'));
     await tap(tester, find.text('Old shop'));
     expect(find.text('Choose "Old shop" once on Google Maps'), findsOneWidget);
     await search(tester, 'Pune');
     await tester.tap(find.text('Sample address, Pune'));
     await settle(tester);
-    expect(textOf(tester, 'Name'), 'Meera');
+    expect(textOf(tester, 'Receiver name'), 'Meera');
     await type(tester, 'Phone', '9000000009');
+    await next(tester);
+    await fillLoad(tester);
     await tap(tester, find.text('Review'));
     await tap(tester, find.textContaining('Confirm booking'));
     final after = await repo.listLocations();
@@ -493,14 +722,13 @@ void main() {
       city: 'Port Blair',
       state: 'Andaman and Nicobar Islands',
     );
-    await choose(tester, find.text('Pickup address'), 'Pune');
-    await choose(tester, find.text('Delivery address'), 'Pune');
+    await choose(tester, field('Pickup address'), 'Pune');
     repo.place = null;
     await next(tester);
     expect(find.text('Enter a 6-digit pickup PIN code.'), findsOneWidget);
     await type(tester, 'PIN code of the pickup', '744101');
     // Any town keeps its own name.
-    expect(find.text('Port Blair → Port Blair'), findsOneWidget);
+    expect(find.text('Port Blair → Mumbai'), findsOneWidget);
     await tester.drag(
       find.byType(SingleChildScrollView).first,
       const Offset(0, 600),
@@ -508,11 +736,11 @@ void main() {
     await settle(tester);
     // Another place drops the details of the old one.
     await type(tester, 'Address details (optional)', 'Gate 2');
-    await choose(tester, find.text('Pickup address'), 'Agra');
+    await choose(tester, field('Pickup address'), 'Agra');
     expect(textOf(tester, 'Address details (optional)'), isEmpty);
     // A place Google knows fully needs nothing more.
-    await choose(tester, find.text('Delivery address'), 'Jaipur');
-    expect(find.text('Agra → Jaipur'), findsOneWidget);
+    expect(find.textContaining('PIN code'), findsNothing);
+    expect(find.text('Agra → Mumbai'), findsOneWidget);
     await close(tester);
   });
 
@@ -520,14 +748,14 @@ void main() {
     tester,
   ) async {
     await open(tester, '/m/create');
-    await tap(tester, find.text('Pickup address'));
+    await tap(tester, field('Pickup address'));
     expect(find.text('Google Maps'), findsOneWidget);
     await search(tester, 'zzzz');
     expect(find.textContaining('Nothing found. Try'), findsOneWidget);
     repo.searchError = TimeoutException('offline');
     await tester.tapAt(const Offset(10, 10));
     await settle(tester);
-    await tap(tester, find.text('Pickup address'));
+    await tap(tester, field('Pickup address'));
     await search(tester, 'pune');
     expect(find.textContaining('Check your internet'), findsOneWidget);
     repo.searchError = null;
@@ -540,7 +768,7 @@ void main() {
   testWidgets('saved locations that cannot load say so', (tester) async {
     repo.locationError = TimeoutException('offline');
     await open(tester, trip);
-    await tap(tester, find.text('Pickup address'));
+    await tap(tester, field('Pickup address'));
     expect(find.textContaining('Could not load'), findsOneWidget);
     await close(tester);
   });
@@ -604,22 +832,22 @@ void main() {
       tester,
     ) async {
       await open(tester, trip, size: size, letters: letters);
-      await next(tester); // All problems of the first step.
-      await fillRoute(tester);
+      await next(tester); // All problems of each step.
+      await fillPickup(tester);
+      await next(tester);
+      await fillReceiver(tester);
       await next(tester);
       await fillLoad(tester, '5500');
       await tap(tester, find.text('Full truck'));
-      await next(tester);
+      await tap(tester, find.text('Review'));
       await tap(tester, find.text('Container').first);
       await tap(tester, find.text('Part load'));
-      await next(tester);
-      await tap(tester, find.text('Keep part load'));
-      await tap(tester, find.text('Review'));
-      await fillReceiver(tester);
       repo.quoteError = TimeoutException('offline');
       await tap(tester, find.text('Review'));
+      await tap(tester, find.text('Keep part load'));
       repo.quoteError = null;
       await tap(tester, find.text('Review'));
+      await tap(tester, find.text('Keep part load'));
       for (var i = 0; i < 8; i++) {
         await tester.drag(find.byType(ListView).last, const Offset(0, -300));
         await tester.pump(const Duration(milliseconds: 100));

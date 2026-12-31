@@ -168,7 +168,10 @@ void main() {
   ) async {
     await open(tester, '/login');
     await tap(tester, find.text('Email'));
+    await type(tester, 'Email', 'asha@example.test');
     await tap(tester, find.text('First login or forgot password?'));
+    // What was typed is not asked again.
+    expect(find.text('asha@example.test'), findsOneWidget);
     await type(tester, 'Email', 'nobody');
     await press(tester, 'Send code');
     expect(find.text('Enter a valid email address.'), findsOneWidget);

@@ -25,6 +25,9 @@ class PickedPlace {
 
   /// The company's saved location it came from, with the person to contact.
   final SavedLocation? saved;
+
+  /// Found on Google, but the company has this very place among its saved ones.
+  final SavedLocation? known;
   const PickedPlace({
     required this.placeId,
     required this.address,
@@ -32,6 +35,7 @@ class PickedPlace {
     this.city,
     this.state,
     this.saved,
+    this.known,
   });
 }
 

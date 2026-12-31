@@ -8,6 +8,7 @@ import '../../../core/services/auth_service.dart';
 import '../../../design/design.dart';
 import '../../../shared/widgets/support_email.dart';
 import '../account/account_parts.dart';
+import 'm_check_company_screen.dart';
 import 'm_edit_profile_screen.dart';
 
 class MProfileTab extends StatefulWidget {
@@ -145,19 +146,7 @@ class _MProfileTabState extends State<MProfileTab> {
           link: p.isOwner ? 'Edit' : null,
           onLink: p.isOwner ? _edit : null,
         ),
-        facts([
-          ('Company', p.companyName),
-          ('Billing address', p.company.address),
-          ('City', p.company.city),
-          ('State', p.company.state),
-          ('PIN code', p.company.pincode),
-          (
-            'GSTIN',
-            p.company.gstRegistered == false
-                ? 'Not registered'
-                : p.company.gstin,
-          ),
-        ]),
+        CompanyOnBills(p),
         const SizedBox(height: 18),
         F1Panel(
           padding: EdgeInsets.zero,

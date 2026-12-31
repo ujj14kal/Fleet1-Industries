@@ -188,7 +188,7 @@ void main() {
     expect(place.queryParameters, isEmpty);
     expect(find.text('New shipment'), findsOneWidget);
     expect(find.text('Choose address in Mumbai'), findsOneWidget);
-    expect(find.text('Choose address in Kochi'), findsOneWidget);
+    expect(find.text('Mumbai → Kochi'), findsOneWidget);
     await close(tester);
   });
 

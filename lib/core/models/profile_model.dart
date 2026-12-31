@@ -12,6 +12,14 @@ class CompanyProfile {
   /// What the server still needs before the company can book.
   final List<String> missing;
 
+  /// Its owner has looked at these details once, before the first booking.
+  /// Always true with an older server, which does not ask.
+  final bool reviewed;
+
+  /// The address in the company's quotation, while it has none of its own.
+  /// Offered to the owner, never saved by itself.
+  final QuotedAddress? suggested;
+
   /// How many things the server asks for: phone, address, city, state, PIN
   /// code and GST.
   static const steps = 6;
@@ -25,6 +33,8 @@ class CompanyProfile {
     this.gstin,
     this.gstRegistered,
     this.missing = const [],
+    this.reviewed = true,
+    this.suggested,
   });
 
   factory CompanyProfile.fromJson(Map<String, dynamic> json) => CompanyProfile(
@@ -36,6 +46,28 @@ class CompanyProfile {
     gstin: json['gstin'] as String?,
     gstRegistered: json['gst_registered'] as bool?,
     missing: List<String>.from(json['missing'] as List? ?? const []),
+    reviewed: json['reviewed'] as bool? ?? true,
+    suggested: switch (json['suggested']) {
+      final Map<dynamic, dynamic> s => QuotedAddress(
+        address: s['address'] as String,
+        city: s['city'] as String?,
+        state: s['state'] as String?,
+        pincode: s['pincode'] as String?,
+        quotation: s['quotation'] as String,
+      ),
+      _ => null,
+    },
+  );
+
+  CompanyProfile get asReviewed => CompanyProfile(
+    name: name,
+    address: address,
+    city: city,
+    state: state,
+    pincode: pincode,
+    gstin: gstin,
+    gstRegistered: gstRegistered,
+    missing: missing,
   );
 
   Map<String, dynamic> toJson() => {
@@ -49,6 +81,19 @@ class CompanyProfile {
 
   bool get isComplete => missing.isEmpty;
   int get done => steps - missing.length;
+}
+
+/// The address of the company as its quotation has it.
+class QuotedAddress {
+  final String address, quotation;
+  final String? city, state, pincode;
+  const QuotedAddress({
+    required this.address,
+    required this.quotation,
+    this.city,
+    this.state,
+    this.pincode,
+  });
 }
 
 class ProfileModel {

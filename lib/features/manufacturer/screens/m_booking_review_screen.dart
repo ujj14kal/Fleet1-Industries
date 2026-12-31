@@ -220,6 +220,22 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
+                  // Only the owner can check these details. Nobody else is
+                  // kept from booking by that.
+                  if (AuthService.profile.value case final me?
+                      when !_isChange &&
+                          !me.isOwner &&
+                          me.company.isComplete &&
+                          !me.company.reviewed) ...[
+                    F1Notice(
+                      title: 'Your bills will go to',
+                      body:
+                          '${[?me.companyName, ?me.company.address, ?me.company.city, ?me.company.state, ?me.company.pincode].join(', ')}. '
+                          'If this is wrong, ask the owner of your company to '
+                          'correct it.',
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   const F1Notice(
                     title: 'Nothing to pay now',
                     icon: F1Icons.check,

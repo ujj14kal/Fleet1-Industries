@@ -78,7 +78,9 @@ final appRouter = GoRouter(
     // ── Manufacturer screens opened above the tabs ────────
     GoRoute(
       path: '/forgot-password',
-      builder: (_, _) => const ForgotPasswordScreen(),
+      builder: (_, s) => ForgotPasswordScreen(
+        email: s.extra is String ? s.extra! as String : '',
+      ),
     ),
     GoRoute(path: '/m/locations', builder: (_, _) => const MLocationsScreen()),
     GoRoute(path: '/m/team', builder: (_, _) => const MTeamScreen()),
