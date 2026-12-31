@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design/design.dart';
+import '../../shared/paging/pages.dart';
 import 'support.dart';
 
 /// What the screens need from the app they are in.
@@ -140,8 +141,6 @@ class SupportScreen extends StatefulWidget {
 }
 
 class _SupportScreenState extends State<SupportScreen> {
-  /// A short list needs no search.
-  static const _few = 5;
   static const _states = <(SupportStatus?, String)>[
     (null, 'All'),
     (SupportStatus.open, 'Waiting'),
@@ -158,7 +157,10 @@ class _SupportScreenState extends State<SupportScreen> {
   List<SupportRequest>? _rows;
   Object? _error;
   bool _more = false, _loadingMore = false, _onTop = true;
-  int _run = 0;
+
+  /// "See next" was pressed and the rows are not here yet.
+  bool _turning = false;
+  int _run = 0, _page = 0;
 
   @override
   void initState() {
@@ -200,6 +202,7 @@ class _SupportScreenState extends State<SupportScreen> {
       _search = search;
       _rows = null;
       _error = null;
+      _page = 0;
     });
     _load();
   }
@@ -209,41 +212,76 @@ class _SupportScreenState extends State<SupportScreen> {
     _filter(null, '');
   }
 
+  Future<List<SupportRequest>> _ask([SupportRequest? after]) =>
+      widget.kit.desk.list(after: after, status: _state, search: _search);
+
   Future<void> _load() async {
     final run = ++_run;
+    _loadingMore = _turning = false;
     try {
-      final rows = await widget.kit.desk.list(status: _state, search: _search);
+      var page = await _ask();
+      var rows = page;
+      // As much as is needed to stay on this page.
+      while (page.length >= kSupportPage && rows.length < (_page + 1) * kRows) {
+        if (!mounted || run != _run) return;
+        page = await _ask(rows.last);
+        rows = [...rows, ...page];
+      }
       if (!mounted || run != _run) return;
       setState(() {
         _rows = rows;
-        _many = _many || (!_filtered && rows.length > _few);
-        _more = rows.length >= kSupportPage;
-        _loadingMore = false;
+        _many = _many || (!_filtered && rows.length > kRows);
+        _more = page.length >= kSupportPage;
         _error = null;
+        if (_page * kRows >= rows.length) {
+          _page = rows.isEmpty ? 0 : (rows.length - 1) ~/ kRows;
+        }
       });
+      _ahead();
     } catch (e) {
       if (mounted && run == _run) setState(() => _error = e);
     }
   }
 
-  Future<void> _loadMore() async {
-    final run = _run;
-    setState(() => _loadingMore = true);
+  /// The page after this one is not completely here.
+  bool get _missing => _more && _rows!.length < (_page + 2) * kRows;
+
+  /// Fetches the next rows before somebody asks for them.
+  Future<void> _ahead() async {
+    if (_turning && !_missing) setState(_turn);
+    if (!_missing || _loadingMore) return;
+    final run = _run, before = _rows!;
+    _loadingMore = true;
     try {
-      final page = await widget.kit.desk.list(
-        after: _rows!.last,
-        status: _state,
-        search: _search,
-      );
+      final page = await _ask(before.last);
       if (!mounted || run != _run) return;
+      if (!identical(before, _rows)) {
+        // Loaded again in the meantime: these rows no longer follow.
+        _loadingMore = false;
+        return _ahead();
+      }
       setState(() {
-        _rows = [..._rows!, ...page];
+        _rows = [...before, ...page];
         _more = page.length >= kSupportPage;
+        _loadingMore = false;
+        if (_turning) _turn();
       });
     } catch (e) {
-      if (mounted) showF1Toast(context, widget.kit.errorText(e));
+      if (!mounted || run != _run) return;
+      // Told only when the rows are really needed.
+      if (_turning) showF1Toast(context, widget.kit.errorText(e));
+      setState(() => _loadingMore = _turning = false);
     }
-    if (mounted) setState(() => _loadingMore = false);
+  }
+
+  void _turn() {
+    _turning = false;
+    if (_rows!.length > (_page + 1) * kRows) _page++;
+  }
+
+  void _next() {
+    setState(() => _missing ? _turning = true : _turn());
+    _ahead();
   }
 
   void _open(String page) => context.push('${widget.kit.home}/support/$page');
@@ -346,17 +384,22 @@ class _SupportScreenState extends State<SupportScreen> {
         const F1ListHead('Your issues'),
         F1Panel(
           padding: EdgeInsets.zero,
-          zones: [for (final r in rows) _row(r)],
+          zones: [
+            for (final r in rows.skip(_page * kRows).take(kRows)) _row(r),
+          ],
         ),
-        if (_more)
-          Padding(
+        if (rows.length > kRows || _more)
+          PageBar(
+            text: pageText(_page, kRows, rows.length, more: _more),
             padding: const EdgeInsets.only(top: 12),
-            child: F1Button(
-              'Show more',
-              kind: F1ButtonKind.soft,
-              loading: _loadingMore,
-              onPressed: _loadMore,
-            ),
+            turning: _turning,
+            onBack: _page == 0
+                ? null
+                : () => setState(() {
+                    _page--;
+                    _turning = false;
+                  }),
+            onNext: _more || rows.length > (_page + 1) * kRows ? _next : null,
           ),
       ],
     ];
@@ -425,9 +468,7 @@ class ReportedIssues extends StatefulWidget {
 }
 
 class _ReportedIssuesState extends State<ReportedIssues> {
-  static const _step = 3;
   List<SupportRequest> _rows = const [];
-  int _shown = _step;
   bool _onTop = true;
 
   @override
@@ -468,25 +509,21 @@ class _ReportedIssuesState extends State<ReportedIssues> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const F1ListHead('Your issues'),
-            F1Panel(
-              padding: EdgeInsets.zero,
-              zones: [
-                for (final r in _rows.take(_shown))
-                  _IssueRow(
-                    r,
-                    onTap: () => context.push('${widget.home}/support/${r.id}'),
-                  ),
-              ],
-            ),
-            if (_rows.length > _shown)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: F1Button(
-                  'Show more',
-                  kind: F1ButtonKind.soft,
-                  onPressed: () => setState(() => _shown += _step),
-                ),
+            Pages(
+              items: _rows,
+              of: widget.shipmentId,
+              builder: (rows) => F1Panel(
+                padding: EdgeInsets.zero,
+                zones: [
+                  for (final r in rows)
+                    _IssueRow(
+                      r,
+                      onTap: () =>
+                          context.push('${widget.home}/support/${r.id}'),
+                    ),
+                ],
               ),
+            ),
           ],
         );
 }

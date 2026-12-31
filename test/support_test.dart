@@ -227,6 +227,38 @@ void main() {
     expect(find.text('Please update.'), findsOneWidget);
   });
 
+  testWidgets('a long list is turned five at a time', (tester) async {
+    await show(tester, '/x/profile', size: const Size(360, 3000));
+    for (var i = 1; i <= 43; i++) {
+      await desk.open(SupportTopic.other, 'Question $i.', key: 'k$i');
+    }
+    router.go('/x/support');
+    await tester.pumpAndSettle();
+    expect(find.text('Question 43.'), findsOneWidget);
+    expect(find.text('Question 38.'), findsNothing);
+    expect(find.text('1–5 of 20+'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await press(tester, find.text('See next'));
+    }
+    expect(find.text('Question 28.'), findsOneWidget);
+    // News keeps the place.
+    fresh.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('Question 28.'), findsOneWidget);
+    offline = true;
+    for (var i = 0; i < 4; i++) {
+      await press(tester, find.text('See next'));
+    }
+    offline = false;
+    for (var i = 0; i < 8; i++) {
+      await press(tester, find.text('See next'));
+    }
+    expect(find.text('41–43 of 43'), findsOneWidget);
+    expect(find.text('Question 1.'), findsOneWidget);
+    await press(tester, find.text('Answered'));
+    expect(find.text('Nothing matches'), findsOneWidget);
+  });
+
   testWidgets('more than five: search and states appear', (tester) async {
     await show(tester, '/x/profile', size: const Size(360, 3000));
     for (var i = 1; i <= 5; i++) {
@@ -248,7 +280,11 @@ void main() {
     await press(tester, find.text('Solved'));
     expect(find.text('Nothing matches'), findsOneWidget);
     await press(tester, find.text('Show all'));
-    expect(find.textContaining('Question'), findsNWidgets(5));
+    expect(find.textContaining('Question'), findsNWidgets(4));
+    expect(find.text('1–5 of 6'), findsOneWidget);
+    await press(tester, find.text('See next'));
+    expect(find.textContaining('Question'), findsOneWidget);
+    await press(tester, find.text('Back'));
     offline = true;
     await press(tester, find.text('Waiting'));
     expect(find.text('This did not load'), findsOneWidget);
@@ -256,19 +292,6 @@ void main() {
     await press(tester, find.text('Try again'));
     expect(find.textContaining('Question'), findsNWidgets(5));
     expect(find.text('Which giraffe?'), findsNothing);
-  });
-
-  testWidgets('a long list comes in pages', (tester) async {
-    await show(tester, '/x/profile', size: const Size(360, 6000));
-    for (var i = 0; i < 25; i++) {
-      await desk.open(SupportTopic.other, 'Question $i', key: 'k$i');
-    }
-    router.go('/x/support');
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Question'), findsNWidgets(20));
-    await press(tester, find.text('Show more'));
-    expect(find.textContaining('Question'), findsNWidgets(25));
-    expect(find.text('Show more'), findsNothing);
   });
 
   for (final (size, letters) in [
