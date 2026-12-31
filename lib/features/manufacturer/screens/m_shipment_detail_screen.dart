@@ -15,6 +15,7 @@ import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatKg, formatRupees, goBack;
+import 'm_create_shipment_screen.dart';
 import 'm_shipment_cancel.dart';
 import 'm_shipment_parts.dart';
 
@@ -87,6 +88,26 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
     } catch (_) {
       return null;
     }
+  }
+
+  /// Why a change was not saved.
+  RepositoryException? _refused;
+
+  Future<void> _change(ShipmentModel s) async {
+    setState(() => _refused = null);
+    final result = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<Object>(MaterialPageRoute(builder: (_) => MCreateTab(editing: s)));
+    if (!mounted || result == null) return;
+    if (result is RepositoryException) {
+      setState(() => _refused = result);
+      return unawaited(load());
+    }
+    showF1Toast(
+      context,
+      'Booking changed. If you printed its QR tags, print them again.',
+    );
   }
 
   Future<void> _receipt(ShipmentModel s) async {
@@ -167,6 +188,12 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
               Text(news, style: F1Text.sub),
           ],
         ),
+        if (_refused case final refused?)
+          F1Notice(
+            title: 'Your changes were not saved',
+            body: refused.message,
+            kind: F1NoticeKind.warn,
+          ),
         if (s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
         if (_code case final code?)
           _CodeCard(key: ValueKey(code.code), shipment: s, code: code),
@@ -174,6 +201,12 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           _DriverCard(shipment: s)
         else if (status.stage == 0)
           const _WaitingCard(),
+        if (s.canEdit)
+          F1Button(
+            'Change booking',
+            kind: F1ButtonKind.ghost,
+            onPressed: () => _change(s),
+          ),
         if (s.isTrackable)
           F1Button.go(
             'Track truck',

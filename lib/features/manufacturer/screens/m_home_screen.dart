@@ -50,7 +50,10 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
   void initState() {
     super.initState();
     _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+      // An open page asks again by itself, but only while somebody looks.
+      if (seen && _now.minute.isEven) industryDataChanged.value++;
     });
     _load();
   }

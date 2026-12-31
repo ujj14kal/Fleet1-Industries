@@ -126,6 +126,26 @@ void main() {
     expect(requests.map((r) => r.body).toSet(), hasLength(1));
   });
 
+  test('a change says which state of the booking the person saw', () async {
+    final repo = build();
+    answer = (_) => json({
+      ...row(),
+      'updated_at': '2026-01-02T03:04:05.123456+00:00',
+      'can_edit': true,
+    });
+    final seen = (await repo.getShipment('s1'))!;
+    expect(seen.canEdit, isTrue);
+    requests.clear();
+    await repo.editBooking(seen, 'q1', 'k1');
+    expect(requests.single.url.path, endsWith('/rpc/edit_booking'));
+    expect(jsonDecode(requests.single.body), {
+      'p_shipment_id': 's1',
+      'p_quote_id': 'q1',
+      'p_seen': '2026-01-02T03:04:05.123456Z',
+      'p_key': 'k1',
+    });
+  });
+
   test('a busy server is asked again, with the same key', () async {
     final repo = build();
     http.Response busy() =>

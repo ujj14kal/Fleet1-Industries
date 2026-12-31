@@ -92,6 +92,26 @@ class SupabaseIndustryRepository implements IndustryRepository {
   }
 
   @override
+  Future<ShipmentModel> editBooking(
+    ShipmentModel seen,
+    String quoteId,
+    String key,
+  ) async {
+    final s = ShipmentModel.fromJson(
+      _map(
+        await _rpc('edit_booking', {
+          'p_shipment_id': seen.id,
+          'p_quote_id': quoteId,
+          'p_seen': seen.updatedAt?.toUtc().toIso8601String(),
+          'p_key': key,
+        }),
+      ),
+    );
+    _changed();
+    return s;
+  }
+
+  @override
   Future<void> requestCancellation(
     String shipmentId,
     String reason,

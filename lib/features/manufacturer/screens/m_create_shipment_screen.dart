@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/industry_models.dart';
+import '../../../core/models/place.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
@@ -11,6 +12,7 @@ import '../../../shared/constants/cities.dart';
 import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/constants/weight_limits.dart';
 import '../../../shared/widgets/address_entry.dart';
+import '../../../shared/widgets/async_load.dart' show together;
 import '../../../shared/widgets/pick_one.dart';
 import '../../../shared/widgets/industry_widgets.dart';
 import '../../../shared/widgets/truck_asset_image.dart';
@@ -31,11 +33,16 @@ bool _bothWork(double kg) => kg >= 4000 && kg <= 6000;
 class MCreateTab extends StatefulWidget {
   /// Starting values from the address. Used once, then taken off it.
   final String? initialLoadType, initialFrom, initialTo;
+
+  /// The booking to change, as the person saw it. Null for a new one. The page
+  /// then pops with the changed shipment, or with why it was not changed.
+  final ShipmentModel? editing;
   const MCreateTab({
     super.key,
     this.initialLoadType,
     this.initialFrom,
     this.initialTo,
+    this.editing,
   });
   @override
   State<MCreateTab> createState() => _MCreateTabState();
@@ -103,6 +110,63 @@ class _Stop {
     'phone': ?_check(phone: phone.text),
   };
 
+  void fill({
+    String? name,
+    String? phone,
+    String? address,
+    String? pincode,
+    String? city,
+    String? state,
+    String? placeId,
+    String? details,
+  }) {
+    this.name.text = name ?? '';
+    this.phone.text = phone ?? '';
+    place
+      ..address.text = address ?? ''
+      ..pincode.text = pincode ?? ''
+      ..city = city
+      ..state = state
+      ..placeId = placeId
+      ..details.text = details ?? '';
+  }
+
+  void use(SavedLocation l) {
+    saved = l;
+    name.text = l.contactName;
+    phone.text = l.phone;
+  }
+
+  /// The person kept everything as the saved place had it.
+  bool get _asSaved {
+    final l = saved;
+    return l != null &&
+        l.placeId != null &&
+        l.placeId == place.placeId &&
+        l.contactName == name.text.trim() &&
+        l.phone == phone.text.trim() &&
+        l.address == place.address.text.trim() &&
+        l.pincode == place.pincode.text.trim() &&
+        (l.instructions ?? '') == (place.instructions ?? '');
+  }
+
+  /// This place in [all], when somebody changed it after it was chosen.
+  SavedLocation? newerIn(List<SavedLocation> all) {
+    if (!_asSaved) return null;
+    final now = all.where((l) => l.id == saved!.id).firstOrNull;
+    if (now?.placeId == null) return null;
+    String says(SavedLocation l) => [
+      l.placeId,
+      l.contactName,
+      l.phone,
+      l.address,
+      l.city,
+      l.pincode,
+      l.instructions ?? '',
+    ].join('|');
+    return says(now!) == says(saved!) ? null : now;
+  }
+
   /// What to keep for next time, or null. A location saved by an older version
   /// gets its Google place, so it is looked up only once.
   SavedLocation? toSave() {
@@ -164,10 +228,102 @@ class _MCreateTabState extends State<MCreateTab> {
 
   bool get _full => _loadType == 'full_load';
 
+  /// As it was before anything was changed.
+  late final Map<String, dynamic> _before;
+
   @override
   void initState() {
     super.initState();
-    _useStartingValues();
+    if (widget.editing case final s?) {
+      _fillFrom(s);
+      _before = _booking();
+    } else {
+      _useStartingValues();
+    }
+  }
+
+  void _fillFrom(ShipmentModel s) {
+    String? known(String city) => city == '—' ? null : city;
+    _pickup.fill(
+      name: s.pickupContactName,
+      phone: s.pickupContactPhone,
+      address: s.pickupAddress,
+      pincode: s.pickupPincode,
+      city: known(s.pickupCity),
+      state: s.pickupState,
+      placeId: s.pickupPlaceId,
+      details: s.pickupInstructions,
+    );
+    _delivery.fill(
+      name: s.receiverName,
+      phone: s.receiverPhone,
+      address: s.receiverAddress,
+      pincode: s.receiverPincode,
+      city: known(s.receiverCity),
+      state: s.receiverState,
+      placeId: s.receiverPlaceId,
+      details: s.receiverInstructions,
+    );
+    _goods.text = s.goodsDescription;
+    _units.text = '${s.quantity ?? ''}';
+    _weight.text = '${s.weight ?? ''}'.replaceFirst(RegExp(r'\.0$'), '');
+    _value.text = '${s.goodsValue ?? ''}';
+    _eway.text = s.ewayBill ?? '';
+    _packaging = s.packagingType ?? 'Box';
+    _loadType = s.loadTypeRequired ?? 'part_load';
+    _truckId = s.truckTypeRequired;
+    if (s.pickupDate case final date?) {
+      _pickupDate = DateUtils.dateOnly(date);
+      _dateText.text = formatDate(date);
+    }
+  }
+
+  static const _parts = {
+    'Pickup address': [
+      'pickup_address',
+      'pickup_city',
+      'pickup_pincode',
+      'pickup_place_id',
+      'pickup_instructions',
+    ],
+    'Pickup contact': ['pickup_contact_name', 'pickup_contact_phone'],
+    'Pickup date': ['pickup_date'],
+    'Delivery address': [
+      'receiver_address',
+      'receiver_city',
+      'receiver_pincode',
+      'receiver_place_id',
+      'receiver_instructions',
+    ],
+    'Receiver': ['receiver_name', 'receiver_phone'],
+    'Goods': ['goods_description', 'packaging_type'],
+    'Units': ['quantity'],
+    'Weight': ['weight'],
+    'Goods value': ['goods_value'],
+    'E-way bill': ['eway_bill'],
+    'Truck': ['load_type_required', 'truck_type_required'],
+  };
+
+  /// What the person changed, in the words of the form.
+  List<String> _changed(Map<String, dynamic> now) => [
+    for (final MapEntry(key: name, value: fields) in _parts.entries)
+      if (fields.any((f) => now[f] != _before[f])) name,
+  ];
+
+  /// Off the page of a booking that is being changed.
+  Future<void> _leave() async {
+    if (_checking) return;
+    if (_changed(_booking()).isNotEmpty) {
+      final leave = await confirmSheet(
+        context,
+        title: 'Leave without saving?',
+        body: 'Your changes to this booking will be lost.',
+        stay: 'Stay',
+        go: 'Leave',
+      );
+      if (!leave) return;
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -237,8 +393,7 @@ class _MCreateTabState extends State<MCreateTab> {
     setState(() {
       stop.saved = picked.saved;
       if (picked.saved case final l?) {
-        stop.name.text = l.contactName;
-        stop.phone.text = l.phone;
+        stop.use(l);
         stop.save = false;
       }
       _errors = {};
@@ -397,46 +552,78 @@ class _MCreateTabState extends State<MCreateTab> {
     return keep ?? false;
   }
 
+  Map<String, dynamic> _booking() => {
+    'goods_description': _goods.text.trim(),
+    'quantity': int.tryParse(_units.text.trim()),
+    'packaging_type': _packaging,
+    'weight': _weightKg,
+    'goods_value': _goodsValue,
+    'eway_bill': _eway.text.isEmpty ? null : _eway.text,
+    'pickup_contact_name': _pickup.name.text.trim(),
+    'pickup_contact_phone': _pickup.phone.text.trim(),
+    'pickup_address': _pickup.place.address.text.trim(),
+    'pickup_place_id': _pickup.place.placeId,
+    'pickup_city': _pickup.city,
+    'pickup_state': _pickup.place.state,
+    'pickup_pincode': _pickup.place.pincode.text.trim(),
+    'pickup_date': _pickupDate?.toIso8601String(),
+    'pickup_instructions': _pickup.place.instructions,
+    'receiver_name': _delivery.name.text.trim(),
+    'receiver_phone': _delivery.phone.text.trim(),
+    'receiver_address': _delivery.place.address.text.trim(),
+    'receiver_place_id': _delivery.place.placeId,
+    'receiver_instructions': _delivery.place.instructions,
+    'receiver_city': _delivery.city,
+    'receiver_state': _delivery.place.state,
+    'receiver_pincode': _delivery.place.pincode.text.trim(),
+    'load_type_required': _loadType,
+    'truck_type_required': _truckId,
+  };
+
   Future<void> _review() async {
     // Every step again: the day may have changed since the first one.
     for (var step = 0; step < 4; step++) {
       if (!_passes(step)) return;
     }
     // Built before the page opens: the form is cleared while it closes.
-    final booking = {
-      'goods_description': _goods.text.trim(),
-      'quantity': int.parse(_units.text.trim()),
-      'packaging_type': _packaging,
-      'weight': _weightKg,
-      'goods_value': _goodsValue,
-      'eway_bill': _eway.text.isEmpty ? null : _eway.text,
-      'pickup_contact_name': _pickup.name.text.trim(),
-      'pickup_contact_phone': _pickup.phone.text.trim(),
-      'pickup_address': _pickup.place.address.text.trim(),
-      'pickup_place_id': _pickup.place.placeId,
-      'pickup_city': _pickup.city,
-      'pickup_state': _pickup.place.state,
-      'pickup_pincode': _pickup.place.pincode.text.trim(),
-      'pickup_date': _pickupDate!.toIso8601String(),
-      'pickup_instructions': _pickup.place.instructions,
-      'receiver_name': _delivery.name.text.trim(),
-      'receiver_phone': _delivery.phone.text.trim(),
-      'receiver_address': _delivery.place.address.text.trim(),
-      'receiver_place_id': _delivery.place.placeId,
-      'receiver_instructions': _delivery.place.instructions,
-      'receiver_city': _delivery.city,
-      'receiver_state': _delivery.place.state,
-      'receiver_pincode': _delivery.place.pincode.text.trim(),
-      'load_type_required': _loadType,
-      'truck_type_required': _truckId,
-    };
+    final booking = _booking();
+    final old = widget.editing;
+    final changed = old == null ? const <String>[] : _changed(booking);
+    if (old != null && changed.isEmpty) {
+      return showF1Toast(context, 'Nothing is different yet.');
+    }
     final BookingQuote quote;
     setState(() {
       _checking = true;
       _refusal = null;
     });
     try {
-      quote = await industryRepository.quoteBooking(booking);
+      if (old == null) {
+        quote = await industryRepository.quoteBooking(booking);
+      } else {
+        // Both at once: whether it may still be changed, and the new details.
+        final ShipmentModel? now;
+        (quote, now) = await together(
+          industryRepository.quoteBooking(booking),
+          industryRepository.getShipment(old.id),
+        );
+        final refusal = now == null || !now.canEdit
+            ? const RepositoryException(
+                RepositoryException.invalidStatus,
+                'A booking can be changed until a transporter has it.',
+              )
+            : now.editedAt != old.editedAt
+            ? const RepositoryException(
+                RepositoryException.changed,
+                'Somebody else changed it while you had it open. These are '
+                'the new details.',
+              )
+            : null;
+        if (refusal != null) {
+          if (mounted) Navigator.pop(context, refusal);
+          return;
+        }
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -453,11 +640,22 @@ class _MCreateTabState extends State<MCreateTab> {
     }
     if (!mounted) return;
     final root = Navigator.of(context, rootNavigator: true);
-    final shipment = await root.push<ShipmentModel>(
+    final result = await root.push<Object>(
       MaterialPageRoute(
-        builder: (_) => MBookingReviewScreen(quote: quote, booking: booking),
+        builder: (_) => MBookingReviewScreen(
+          quote: quote,
+          booking: booking,
+          editing: old,
+          changed: changed,
+          recheck: old == null ? () => _newerPlaces(booking) : null,
+        ),
       ),
     );
+    if (old != null) {
+      if (result != null && mounted) Navigator.pop(context, result);
+      return;
+    }
+    final shipment = result as ShipmentModel?;
     if (shipment == null || !mounted) return; // Went back to edit.
     final toSave = [?_pickup.toSave(), ?_delivery.toSave()];
     // Cleared and left at once: a filled form could be booked a second time
@@ -488,6 +686,63 @@ class _MCreateTabState extends State<MCreateTab> {
     }
   }
 
+  /// Somebody may have corrected a saved place after it was chosen. The booking
+  /// with the new details, checked again, or null when all is as it was.
+  Future<NewerBooking?> _newerPlaces(Map<String, dynamic> booking) async {
+    if (!_pickup._asSaved && !_delivery._asSaved) return null;
+    final List<SavedLocation> all;
+    try {
+      all = await industryRepository.listLocations().timeout(
+        const Duration(seconds: 3),
+      );
+    } catch (_) {
+      return null; // Booking does not stop for this.
+    }
+    final newer = {
+      for (final stop in [_pickup, _delivery]) stop: ?stop.newerIn(all),
+    };
+    if (newer.isEmpty) return null;
+    final next = {...booking};
+    newer.forEach((stop, l) {
+      final end = stop == _pickup ? 'pickup' : 'receiver';
+      final contact = stop == _pickup ? 'pickup_contact' : 'receiver';
+      next.addAll({
+        '${contact}_name': l.contactName,
+        '${contact}_phone': l.phone,
+        '${end}_address': l.address,
+        '${end}_place_id': l.placeId,
+        '${end}_city': l.city,
+        '${end}_state': l.state,
+        '${end}_pincode': l.pincode,
+        '${end}_instructions': l.instructions,
+      });
+    });
+    final quote = await industryRepository.quoteBooking(next);
+    if (mounted) {
+      setState(() {
+        newer.forEach((stop, l) {
+          stop
+            ..use(l)
+            ..place.use(
+              PickedPlace(
+                placeId: l.placeId!,
+                address: l.address,
+                pincode: l.pincode,
+                city: l.city,
+                state: l.state,
+                saved: l,
+              ),
+            );
+        });
+      });
+    }
+    return (
+      booking: next,
+      quote: quote,
+      names: [for (final l in newer.values) l.label],
+    );
+  }
+
   void _reset() {
     for (final c in [_goods, _units, _weight, _value, _eway, _dateText]) {
       c.clear();
@@ -502,16 +757,17 @@ class _MCreateTabState extends State<MCreateTab> {
 
   /// Something is filled in, so there is something to clear.
   bool get _begun =>
-      _truckId != null ||
-      _pickupDate != null ||
-      [
-        for (final c in [_goods, _units, _weight, _value, _eway]) c.text,
-        for (final stop in [_pickup, _delivery]) ...[
-          stop.city ?? '',
-          stop.name.text,
-          stop.phone.text,
-        ],
-      ].any((text) => text.trim().isNotEmpty);
+      widget.editing == null &&
+      (_truckId != null ||
+          _pickupDate != null ||
+          [
+            for (final c in [_goods, _units, _weight, _value, _eway]) c.text,
+            for (final stop in [_pickup, _delivery]) ...[
+              stop.city ?? '',
+              stop.name.text,
+              stop.phone.text,
+            ],
+          ].any((text) => text.trim().isNotEmpty));
 
   Future<void> _askReset() async {
     final clear = await confirmSheet(
@@ -562,7 +818,11 @@ class _MCreateTabState extends State<MCreateTab> {
       ),
     );
     return _PhoneBack(
-      onBack: _step == 0 ? null : _back,
+      onBack: _step > 0
+          ? _back
+          : widget.editing == null
+          ? null
+          : _leave,
       child: Scaffold(
         backgroundColor: F1Colors.background,
         body: Column(
@@ -596,7 +856,11 @@ class _MCreateTabState extends State<MCreateTab> {
   }
 
   Widget _header() => F1Header.bar(
-    title: 'New shipment',
+    title: switch (widget.editing) {
+      final s? => 'Change ${s.displayCode}',
+      null => 'New shipment',
+    },
+    onBack: widget.editing == null ? null : _leave,
     subtitle: 'Step ${_step + 1} of 4 · ${_steps[_step]}',
     child: Stack(
       children: [
@@ -659,8 +923,8 @@ class _MCreateTabState extends State<MCreateTab> {
       title: title,
       sub: sub,
       onBack: _step == 0 ? null : _back,
-      // The tab bar sits underneath.
-      safeBottom: false,
+      // The tab bar sits underneath, except when a booking is changed.
+      safeBottom: widget.editing != null,
       action: F1Button.go(
         _step == 3 ? 'Review' : 'Next',
         expand: false,
@@ -808,7 +1072,7 @@ class _MCreateTabState extends State<MCreateTab> {
         placeholder: 'Choose a date',
         onTap: _pickDate,
       ),
-      if (_pickup.saved == null) ...[
+      if (_pickup.saved == null && widget.editing == null) ...[
         _gap,
         _saveCheck(_pickup, 'Save this pickup location'),
       ],
@@ -1057,7 +1321,7 @@ class _MCreateTabState extends State<MCreateTab> {
     _name(_delivery, 'Name'),
     _gap,
     _phone(_delivery, last: true),
-    if (_delivery.saved == null) ...[
+    if (_delivery.saved == null && widget.editing == null) ...[
       _gap,
       _saveCheck(_delivery, 'Save this receiver'),
     ],

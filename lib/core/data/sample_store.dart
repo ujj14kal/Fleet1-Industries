@@ -40,8 +40,15 @@ class SampleStore {
 
   String newId(String prefix) => 'sample-$prefix-${_nextId++}';
 
+  bool _mayEdit(Map<String, dynamic> row) =>
+      row['status'] == 'pending' &&
+      row['cancel_asked_at'] == null &&
+      (profile?.canBook ?? true);
+
   List<ShipmentModel> get shipments =>
-      _shipments.map(ShipmentModel.fromJson).toList()
+      _shipments
+          .map((r) => ShipmentModel.fromJson({...r, 'can_edit': _mayEdit(r)}))
+          .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   void signOut() {
@@ -77,20 +84,40 @@ class SampleStore {
     };
     _shipments.add(row);
     final shipment = ShipmentModel.fromJson(row);
+    _makeTags(shipment);
+    _log(id, 'pending', shipment.pickupCity, created, 'Booking confirmed');
+    return shipment;
+  }
+
+  /// A package that had a tag keeps its code.
+  void _makeTags(ShipmentModel shipment) {
     final total = shipment.quantity ?? 1;
-    tags[id] = List.generate(
+    final before = tags[shipment.id] ?? const <PackageTag>[];
+    tags[shipment.id] = List.generate(
       total,
       (i) => PackageTag(
         shipmentCode: shipment.displayCode,
         number: i + 1,
         total: total,
-        token: List.generate(
-          8,
-          (_) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[_random.nextInt(32)],
-        ).join(),
+        token: i < before.length
+            ? before[i].token
+            : List.generate(
+                8,
+                (_) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[_random.nextInt(32)],
+              ).join(),
       ),
     );
-    _log(id, 'pending', shipment.pickupCity, created, 'Booking confirmed');
+  }
+
+  ShipmentModel editShipment(String id, Map<String, dynamic> booking) {
+    final now = DateTime.now();
+    final row = _shipments.firstWhere((r) => r['id'] == id)
+      ..addAll(booking)
+      ..['updated_at'] = now.toIso8601String()
+      ..['edited_at'] = now.toIso8601String();
+    final shipment = ShipmentModel.fromJson(row);
+    _makeTags(shipment);
+    _log(id, 'pending', shipment.pickupCity, now, 'Booking changed');
     return shipment;
   }
 

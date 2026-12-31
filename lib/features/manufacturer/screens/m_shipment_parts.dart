@@ -231,11 +231,22 @@ List<F1Event> shipmentEvents(ShipmentModel s, List<StatusUpdate> updates) => [
       time: shipmentTime(u.createdAt),
       date: shipmentDay(u.createdAt),
       // The way to the pickup has no status of its own, only these words.
-      title: _isPickupTrip(u) ? u.note! : _eventName(u.status),
-      body: _isPickupTrip(u) ? u.city : joinFilled([u.city, u.note], ' · '),
+      title: _isPickupTrip(u)
+          ? u.note!
+          : _isChange(u)
+          ? 'Booking changed'
+          : _eventName(u.status),
+      body: _isPickupTrip(u)
+          ? u.city
+          : _isChange(u)
+          ? u.note!.replaceFirst(RegExp('^Booking changed(: )?'), '')
+          : joinFilled([u.city, u.note], ' · '),
       when: s.isActive && i == updates.length - 1 ? F1When.now : F1When.done,
     ),
 ];
+
+bool _isChange(StatusUpdate u) =>
+    u.status == 'pending' && (u.note?.startsWith('Booking changed') ?? false);
 
 bool _isPickupTrip(StatusUpdate u) =>
     u.status == 'assigned' && (u.note?.endsWith('the pickup') ?? false);

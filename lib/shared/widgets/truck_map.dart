@@ -46,8 +46,8 @@ enum _View { truck, trip, free }
 
 class _TruckMapState extends State<TruckMap>
     with SingleTickerProviderStateMixin {
-  /// The road of a shipment does not change, so each is asked for once while
-  /// the app is open. Google charges per request.
+  /// The road between two addresses does not change, so each is asked for once
+  /// while the app is open. Google charges per request.
   static final _routes = <String, RoadRoute>{};
 
   /// The truck's own roads, to the pickup and after it. Also kept, so opening
@@ -58,7 +58,17 @@ class _TruckMapState extends State<TruckMap>
   /// How near the map is when it follows the truck.
   static const _streets = 15.0;
 
-  late RoadRoute? _route = _routes[widget.shipment.id];
+  /// With the addresses: a changed booking takes another road.
+  String get _trip {
+    final s = widget.shipment;
+    return [
+      s.id,
+      s.pickupPlaceId ?? s.pickupAddress,
+      s.receiverPlaceId ?? s.receiverAddress,
+    ].join('|');
+  }
+
+  late RoadRoute? _route = _routes[_trip];
   late TripRoad _road = _findRoad();
   g.GoogleMapController? _map;
   MapPins? _pins;
@@ -128,7 +138,7 @@ class _TruckMapState extends State<TruckMap>
 
   TripRoad _findRoad() {
     final s = widget.shipment;
-    return _roads[(s.id, s.isComing)] ??= TripRoad(toPickup: s.isComing)
+    return _roads[(_trip, s.isComing)] ??= TripRoad(toPickup: s.isComing)
       ..planned = _route;
   }
 
@@ -203,9 +213,10 @@ class _TruckMapState extends State<TruckMap>
 
   Future<void> _loadRoute() async {
     try {
+      final trip = _trip;
       final route = await industryRepository.roadRoute(widget.shipment.id);
       if (route.points.length < 2) return;
-      _routes[widget.shipment.id] = route;
+      _routes[trip] = route;
       if (!mounted) return;
       setState(() {
         _route = _road.planned = route;

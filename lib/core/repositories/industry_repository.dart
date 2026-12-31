@@ -81,6 +81,8 @@ class RepositoryException implements Exception {
   static const quoteExpired = 'QUOTE_EXPIRED';
   static const overWeight = 'OVER_WEIGHT';
   static const profileIncomplete = 'PROFILE_INCOMPLETE';
+  static const changed = 'CHANGED';
+  static const invalidStatus = 'INVALID_STATUS';
   static const noReport = 'NO_REPORT';
   final String code, message;
   const RepositoryException(this.code, this.message);
@@ -104,6 +106,14 @@ abstract interface class IndustryRepository {
   /// [key] is made once per booking and reused on every retry, so a double
   /// tap or a lost reply can never create a second booking.
   Future<ShipmentModel> createBooking(String quoteId, String key);
+
+  /// Changes a booking until a transporter has it. The server refuses when it
+  /// was changed by somebody else after [seen] was read.
+  Future<ShipmentModel> editBooking(
+    ShipmentModel seen,
+    String quoteId,
+    String key,
+  );
 
   /// Customers never cancel by themselves: FLEET1 decides.
   Future<void> requestCancellation(

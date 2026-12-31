@@ -118,6 +118,40 @@ class SampleIndustryRepository implements IndustryRepository {
   }
 
   @override
+  Future<ShipmentModel> editBooking(
+    ShipmentModel seen,
+    String quoteId,
+    String key,
+  ) async {
+    final earlier = _done[key];
+    if (earlier != null) return earlier;
+    final s = await getShipment(seen.id);
+    if (s == null || !s.canEdit) {
+      throw const RepositoryException(
+        RepositoryException.invalidStatus,
+        'This shipment has already moved on. Refresh to see it.',
+      );
+    }
+    if (s.editedAt != seen.editedAt) {
+      throw const RepositoryException(
+        RepositoryException.changed,
+        'This booking was changed after you opened it. Please look at the '
+        'new details first.',
+      );
+    }
+    final saved = _quotes[quoteId];
+    if (saved == null || DateTime.now().isAfter(saved.$1.expiresAt)) {
+      throw const RepositoryException(
+        RepositoryException.quoteExpired,
+        'This took too long. Please try again.',
+      );
+    }
+    _done[key] = _store.editShipment(s.id, saved.$2);
+    _changed();
+    return _done[key]!;
+  }
+
+  @override
   Future<void> requestCancellation(
     String shipmentId,
     String reason,
