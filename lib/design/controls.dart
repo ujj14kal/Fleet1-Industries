@@ -655,11 +655,13 @@ class F1ChoicePill extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
-                  Text(
-                    label,
-                    style: F1Text.link.copyWith(
-                      color: text,
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: F1Text.link.copyWith(
+                        color: text,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                   if (count != null)

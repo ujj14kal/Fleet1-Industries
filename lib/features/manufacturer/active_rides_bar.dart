@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/shipment_model.dart';
 import '../../core/repositories/industry_repository.dart';
+import '../../core/services/slide_hint.dart';
 import '../../design/design.dart';
 import '../../shared/widgets/fresh_when_seen.dart';
+import '../../core/errors/error_report.dart';
 
 /// The shipments on their way, just above the tabs. One at a time; a slide
 /// to the side shows the next one and a tap opens it.
@@ -16,7 +18,7 @@ class ActiveRidesBar extends StatefulWidget {
 }
 
 class _ActiveRidesBarState extends State<ActiveRidesBar>
-    with FreshWhenSeen<ActiveRidesBar> {
+    with FreshWhenSeen<ActiveRidesBar>, SingleTickerProviderStateMixin {
   /// More than anyone slides through. The rest is behind the last card.
   static const _most = 20;
 
@@ -26,14 +28,36 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
   int _at = 0, _run = 0;
   bool _large = false;
 
+  /// How long the hint that the bar slides stays, and when it moves. Not a
+  /// timer, so that it waits while nobody looks.
+  late final AnimationController _hint;
+
+  /// The next booking looks round the corner and settles back: where to, and
+  /// how long that takes.
+  static const _peek = [(52.0, 340), (0.0, 380), (14.0, 180), (0.0, 240)];
+  static const _peekAt = [.14, .52];
+  bool _asked = false, _hinting = false;
+  int _peeks = 0;
+
   @override
   void initState() {
     super.initState();
+    _hint =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 5200),
+            animationBehavior: AnimationBehavior.preserve,
+          )
+          ..addListener(_peekInTime)
+          ..addStatusListener((status) {
+            if (status.isCompleted) setState(() => _hinting = false);
+          });
     refresh();
   }
 
   @override
   void dispose() {
+    _hint.dispose();
     _pages.dispose();
     super.dispose();
   }
@@ -54,7 +78,8 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
         ...page.items.where((s) => !s.isTrackable),
       ];
       more = page.next != null;
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'active_shipments');
       return; // What is shown stays. The page above says what went wrong.
     }
     if (!mounted || run != _run) return;
@@ -69,7 +94,60 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
     if (_pages.hasClients && _pages.page?.round() != _at) {
       _pages.jumpToPage(_at);
     }
+    _hintOnce();
   }
+
+  // ── The hint that it slides ──────────────────────────────
+  Future<void> _hintOnce() async {
+    if (_asked || _rides.length < 2) return;
+    _asked = true;
+    if (!await SlideHint.wanted() || !mounted || _rides.length < 2) return;
+    SlideHint.shown();
+    setState(() => _hinting = true);
+    // Whoever switched animations off only reads it.
+    if (MediaQuery.disableAnimationsOf(context)) _peeks = _peekAt.length;
+    _hint.forward(from: 0);
+  }
+
+  Future<void> _peekInTime() async {
+    if (_peeks >= _peekAt.length || _hint.value < _peekAt[_peeks]) return;
+    _peeks++;
+    for (final (to, ms) in _peek) {
+      // Nothing to show on the right of the last one.
+      if (!_hinting || !_pages.hasClients || _at >= _rides.length - 1) return;
+      await _pages.animateTo(
+        _at * _pages.position.viewportDimension + to,
+        duration: Duration(milliseconds: ms),
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
+  /// A finger on the bar: the person decides now.
+  void _stopHint() {
+    if (!_hinting) return;
+    setState(() => _hinting = false);
+    _hint.stop();
+  }
+
+  void _turned(int n) {
+    // The list moved, not the person.
+    if (n == _at) return;
+    _stopHint();
+    SlideHint.learned();
+    setState(() => _at = n);
+  }
+
+  void _turnTo(int n) {
+    _stopHint();
+    SlideHint.learned();
+    final time = F1Motion.of(context, F1Motion.page);
+    time == Duration.zero
+        ? _pages.jumpToPage(n)
+        : _pages.animateToPage(n, duration: time, curve: F1Motion.curve);
+  }
+
+  bool get _several => _rides.length > 1;
 
   void _open(ShipmentModel s) => s.isTrackable
       ? context.go('/m/tracking?id=${s.id}')
@@ -85,46 +163,108 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
     // With large letters one line, so that the page above keeps its room.
     _large = scaler.scale(16) > 21;
     final height = scaler.scale(_large ? 20 : 38) + (_large ? 20 : 24);
-    return AnimatedSize(
-      duration: F1Motion.of(context, F1Motion.quick),
-      curve: F1Motion.curve,
-      alignment: Alignment.bottomCenter,
-      child: count == 0
-          ? const SizedBox(width: double.infinity)
-          : ColoredBox(
-              color: F1Colors.background,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                child: Material(
-                  color: F1Colors.navy,
-                  borderRadius: F1Radius.md,
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        height: height,
-                        child: PageView.builder(
-                          controller: _pages,
-                          itemCount: count,
-                          onPageChanged: (n) => setState(() => _at = n),
-                          itemBuilder: (_, n) => n < _rides.length
-                              ? _ride(_rides[n], n, count)
-                              : _all(),
-                        ),
+    final bar = count == 0
+        ? const SizedBox(width: double.infinity)
+        : ColoredBox(
+            color: F1Colors.background,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+              child: Material(
+                color: F1Colors.navy,
+                borderRadius: F1Radius.md,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: height,
+                      child: Row(
+                        children: [
+                          if (count > 1)
+                            _turn(-1, 'Previous active shipment', count),
+                          Expanded(
+                            child: Listener(
+                              onPointerDown: (_) => _stopHint(),
+                              child: PageView.builder(
+                                controller: _pages,
+                                itemCount: count,
+                                onPageChanged: _turned,
+                                itemBuilder: (_, n) => n < _rides.length
+                                    ? _ride(_rides[n], n, count)
+                                    : _all(),
+                              ),
+                            ),
+                          ),
+                          if (count > 1)
+                            _turn(1, 'Next active shipment', count),
+                        ],
                       ),
-                      if (count > 1 && !_large)
-                        ExcludeSemantics(
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _dots(count),
+                    ),
+                    if (count > 1 && !_large)
+                      ExcludeSemantics(
+                        child: SizedBox(
+                          height: scaler.scale(16) + 8,
+                          child: AnimatedSwitcher(
+                            duration: F1Motion.of(context, F1Motion.quick),
+                            child: _hinting
+                                ? Text(
+                                    'Slide to see your next booking',
+                                    maxLines: 1,
+                                    style: F1Text.fine.copyWith(
+                                      color: F1Colors.amber,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  )
+                                : Align(
+                                    alignment: Alignment.topCenter,
+                                    child: _dots(count),
+                                  ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),
+          );
+    // It cannot change its size in no time.
+    if (MediaQuery.disableAnimationsOf(context)) return bar;
+    return AnimatedSize(
+      duration: F1Motion.quick,
+      curve: F1Motion.curve,
+      alignment: Alignment.bottomCenter,
+      child: bar,
+    );
+  }
+
+  /// The arrow that stays, for the one before (-1) or after (1).
+  Widget _turn(int way, String label, int count) {
+    final to = _at + way;
+    final there = to >= 0 && to < count;
+    return Semantics(
+      button: true,
+      enabled: there,
+      label: label,
+      child: InkWell(
+        onTap: there ? () => _turnTo(to) : null,
+        child: SizedBox(
+          width: 44,
+          height: double.infinity,
+          child: Center(
+            child: Opacity(
+              opacity: there ? 1 : .3,
+              child: RotatedBox(
+                quarterTurns: way < 0 ? 2 : 0,
+                child: const F1Icon(
+                  F1Icons.chevron,
+                  size: 20,
+                  color: F1Colors.onNavy,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -138,7 +278,7 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
     child: InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: _several ? 4 : 16),
         child: Row(
           spacing: 12,
           children: [
@@ -159,7 +299,9 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
                 ],
               ),
             ),
-            const F1Icon(F1Icons.chevron, size: 18, color: F1Colors.onNavy),
+            // With several, the arrows at the sides are for the next one.
+            if (!_several)
+              const F1Icon(F1Icons.chevron, size: 18, color: F1Colors.onNavy),
           ],
         ),
       ),

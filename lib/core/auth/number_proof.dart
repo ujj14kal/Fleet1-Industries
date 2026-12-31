@@ -1,13 +1,19 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' show ClientException;
 
 import '../config/firebase_start.dart';
+import '../errors/error_report.dart';
 
 /// Why signing in did not work, in words for the person.
-class LoginProblem implements Exception {
-  const LoginProblem(this.message);
+class LoginProblem implements Exception, HasCause {
+  const LoginProblem(this.message, {this.cause});
   final String message;
+
+  /// Set when it is our fault or Google's, and not the person's.
+  @override
+  final Object? cause;
 
   static const wrongCode = LoginProblem('That code is not correct.');
 
@@ -112,13 +118,14 @@ class FirebaseNumberProof implements NumberProof {
           'Too many tries with this phone. Wait a few hours, or sign in with '
           'your email.',
         ),
-        'network-request-failed' => TimeoutException(null),
+        'network-request-failed' => ClientException('No connection'),
         'invalid-phone-number' => const LoginProblem(
           'Enter a valid 10-digit mobile number.',
         ),
-        _ => const LoginProblem(
+        _ => LoginProblem(
           'SMS codes are not working right now. Please sign in with your '
           'email.',
+          cause: e,
         ),
       };
     }

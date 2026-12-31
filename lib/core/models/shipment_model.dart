@@ -25,6 +25,9 @@ class ShipmentModel {
   final String? pickupContactName;
   final String? pickupContactPhone;
   final String? pickupInstructions, receiverInstructions;
+
+  /// Google's IDs of the two places.
+  final String? pickupPlaceId, receiverPlaceId;
   final DateTime? pickupDate;
 
   /// When the driver set off to the pickup, and when they got there.
@@ -53,6 +56,13 @@ class ShipmentModel {
   final String? transporterName;
   final DateTime createdAt;
   final DateTime? updatedAt;
+
+  /// When the company last changed the booking.
+  final DateTime? editedAt;
+
+  /// The server says so for this person: until a transporter has it. False
+  /// from an older server.
+  final bool canEdit;
 
   // Joined data
   final Map<String, dynamic>? transporter;
@@ -99,6 +109,10 @@ class ShipmentModel {
     this.transporterName,
     required this.createdAt,
     this.updatedAt,
+    this.editedAt,
+    this.canEdit = false,
+    this.pickupPlaceId,
+    this.receiverPlaceId,
     this.transporter,
   });
 
@@ -155,6 +169,10 @@ class ShipmentModel {
     updatedAt: json['updated_at'] != null
         ? DateTime.tryParse(json['updated_at'])
         : null,
+    editedAt: DateTime.tryParse(json['edited_at']?.toString() ?? ''),
+    canEdit: json['can_edit'] == true,
+    pickupPlaceId: json['pickup_place_id'] as String?,
+    receiverPlaceId: json['receiver_place_id'] as String?,
   );
 
   String get displayCode => shipmentCode ?? id.substring(0, 8).toUpperCase();

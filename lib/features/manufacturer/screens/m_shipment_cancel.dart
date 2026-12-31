@@ -82,6 +82,8 @@ class _AskState extends State<_Ask> {
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
+      // "Too late": what the page behind shows is old.
+      if (e is RepositoryException) industryDataChanged.value++;
       if (mounted) {
         setState(() {
           _refusal = errorMessage(e);

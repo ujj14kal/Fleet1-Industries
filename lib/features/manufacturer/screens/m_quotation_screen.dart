@@ -7,11 +7,14 @@ import '../../../core/models/quotation_models.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/pdf_service.dart';
 import '../../../design/design.dart';
+import '../../../shared/paging/pages.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
+import '../../../shared/widgets/list_tools.dart' show matchesSearch;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// The company's quotation from FLEET1: the PDF, and its agreed prices if any.
 class MQuotationScreen extends StatefulWidget {
@@ -24,6 +27,14 @@ class _MQuotationScreenState extends State<MQuotationScreen>
     with AsyncLoad<MQuotationScreen>, FreshWhenSeen<MQuotationScreen> {
   CompanyQuotation? _quotation;
   bool _opening = false;
+
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -50,7 +61,8 @@ class _MQuotationScreenState extends State<MQuotationScreen>
           builder: (_) => _PdfPage(bytes, q.number ?? 'Quotation'),
         ),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'quotation_pdf');
       if (mounted) showF1Toast(context, 'Could not open the PDF. Try again.');
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -148,20 +160,41 @@ class _MQuotationScreenState extends State<MQuotationScreen>
   List<Widget> _prices(CompanyQuotation q) => [
     const SizedBox(height: 9),
     F1ListHead('Agreed prices', count: q.routes.length),
-    F1Panel(
-      padding: EdgeInsets.zero,
-      zones: [
+    if (q.routes.length > kRows) ...[
+      AccountSearch(
+        placeholder: 'City or truck',
+        controller: _search,
+        onSearch: () => setState(() {}),
+      ),
+      const SizedBox(height: 12),
+    ],
+    Pages(
+      items: [
         for (final r in q.routes)
-          F1Row(
-            title: '${r.from} to ${r.to}',
-            sub: r.truck,
-            trailing: Text(
-              formatRupees(r.price),
-              textAlign: TextAlign.end,
-              style: F1Text.name.copyWith(fontFeatures: F1Text.tabular),
-            ),
-          ),
+          if (matchesSearch(_search.text, [r.from, r.to, r.truck])) r,
       ],
+      of: _search.text,
+      builder: (routes) => routes.isEmpty
+          ? const F1Empty(
+              icon: F1Icons.search,
+              title: 'No price matches',
+              body: 'Try another city or truck.',
+            )
+          : F1Panel(
+              padding: EdgeInsets.zero,
+              zones: [
+                for (final r in routes)
+                  F1Row(
+                    title: '${r.from} to ${r.to}',
+                    sub: r.truck,
+                    trailing: Text(
+                      formatRupees(r.price),
+                      textAlign: TextAlign.end,
+                      style: F1Text.name.copyWith(fontFeatures: F1Text.tabular),
+                    ),
+                  ),
+              ],
+            ),
     ),
     const SizedBox(height: 8),
     Text(
@@ -188,11 +221,14 @@ class _PdfPage extends StatelessWidget {
             build: (_) => bytes,
             useActions: false,
             loadingWidget: const LoadingCards(heights: [420]),
-            onError: (_, _) => const F1Empty(
-              icon: F1Icons.alert,
-              title: 'The PDF cannot be shown here',
-              body: 'Use Share or save to open it in another app.',
-            ),
+            onError: (_, e) {
+              noteError(e, what: 'quotation_pdf');
+              return const F1Empty(
+                icon: F1Icons.alert,
+                title: 'The PDF cannot be shown here',
+                body: 'Use Share or save to open it in another app.',
+              );
+            },
           ),
         ),
         F1ActionBar(

@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../design/design.dart';
+import '../../../core/errors/error_report.dart';
 
 /// Pieces shared by the shipment screens: the list, the details, the tags and
 /// the delivery proof.
@@ -20,6 +21,21 @@ String shipmentDay(DateTime at) {
   final day = at.toLocal();
   final thisYear = day.year == DateTime.now().year;
   return DateFormat(thisYear ? 'd MMM' : 'd MMM yyyy', 'en_US').format(day);
+}
+
+/// `Today, about 4:35 pm`: the driving time after the truck's last report, up to
+/// the next five minutes.
+String arrivalWords(DateTime from, int minutes, {DateTime? now}) {
+  const step = 5 * 60 * 1000;
+  final end = from.add(Duration(minutes: minutes)).millisecondsSinceEpoch;
+  final at = DateTime.fromMillisecondsSinceEpoch((end / step).ceil() * step);
+  final today = now ?? DateTime.now();
+  final day = DateUtils.isSameDay(at, today)
+      ? 'Today'
+      : DateUtils.isSameDay(at, DateUtils.addDaysToDate(today, 1))
+      ? 'Tomorrow'
+      : shipmentDay(at);
+  return '$day, about ${shipmentTime(at)}';
 }
 
 /// The time for today, the day for anything older. Never split over two lines.
@@ -36,7 +52,8 @@ Future<void> callPhone(BuildContext context, String phone) async {
   try {
     final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
     opened = await launchUrl(Uri(scheme: 'tel', path: digits));
-  } catch (_) {
+  } catch (e, s) {
+    noteError(e, stack: s, what: 'open_phone_app');
     // Falls through to the message below.
   }
   if (!opened && context.mounted) {
@@ -231,11 +248,22 @@ List<F1Event> shipmentEvents(ShipmentModel s, List<StatusUpdate> updates) => [
       time: shipmentTime(u.createdAt),
       date: shipmentDay(u.createdAt),
       // The way to the pickup has no status of its own, only these words.
-      title: _isPickupTrip(u) ? u.note! : _eventName(u.status),
-      body: _isPickupTrip(u) ? u.city : joinFilled([u.city, u.note], ' · '),
+      title: _isPickupTrip(u)
+          ? u.note!
+          : _isChange(u)
+          ? 'Booking changed'
+          : _eventName(u.status),
+      body: _isPickupTrip(u)
+          ? u.city
+          : _isChange(u)
+          ? u.note!.replaceFirst(RegExp('^Booking changed(: )?'), '')
+          : joinFilled([u.city, u.note], ' · '),
       when: s.isActive && i == updates.length - 1 ? F1When.now : F1When.done,
     ),
 ];
+
+bool _isChange(StatusUpdate u) =>
+    u.status == 'pending' && (u.note?.startsWith('Booking changed') ?? false);
 
 bool _isPickupTrip(StatusUpdate u) =>
     u.status == 'assigned' && (u.note?.endsWith('the pickup') ?? false);

@@ -4,12 +4,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/app_config.dart';
 import 'core/config/secure_login.dart';
 import 'core/config/supabase_config.dart';
+import 'core/errors/reports.dart';
+import 'core/errors/start_safely.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  listenForErrors();
+  startReports();
+  await startSafely(_open);
+}
 
+Future<Widget> _open() async {
   // Lock to portrait mode
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -37,7 +44,7 @@ Future<void> main() async {
     );
   }
 
-  runApp(const Fleet1App());
+  return const Fleet1App();
 }
 
 class Fleet1App extends StatelessWidget {

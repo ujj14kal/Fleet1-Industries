@@ -16,13 +16,15 @@ enum _Step { email, code, password, done }
 /// The sample version has no email to send, so there it shows every page and
 /// says that nothing was sent or saved.
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  /// What was typed on the login page, so that it is not asked again.
+  final String email;
+  const ForgotPasswordScreen({super.key, this.email = ''});
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.email);
   final _code = TextEditingController();
   final _password = TextEditingController();
   final _again = TextEditingController();

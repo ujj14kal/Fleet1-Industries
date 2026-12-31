@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
 import '../../../core/services/auth_service.dart';
@@ -7,17 +8,37 @@ import '../../../design/design.dart';
 import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/widgets/industry_widgets.dart';
 import 'm_edit_profile_screen.dart';
+import '../../../core/errors/error_report.dart';
+
+/// A booking with the newest details of its saved places, already checked.
+typedef NewerBooking = ({
+  Map<String, dynamic> booking,
+  BookingQuote quote,
+  List<String> names,
+});
 
 /// Shows what will be booked. Nothing is booked until the user confirms here.
 /// FLEET1 adds the price later, on the bill.
-/// Pops with the new shipment.
+/// Pops with the new shipment, or with the refusal when a booking that is being
+/// changed is no longer what the person saw.
 class MBookingReviewScreen extends StatefulWidget {
   final Map<String, dynamic> booking;
   final BookingQuote quote;
+
+  /// The booking that is changed, and what is new in it. Null for a new one.
+  final ShipmentModel? editing;
+  final List<String> changed;
+
+  /// Asks for the newest saved places before the first try. Null when nothing
+  /// in the booking is old.
+  final Future<NewerBooking?> Function()? recheck;
   const MBookingReviewScreen({
     super.key,
     required this.booking,
     required this.quote,
+    this.editing,
+    this.changed = const [],
+    this.recheck,
   });
   @override
   State<MBookingReviewScreen> createState() => _MBookingReviewScreenState();
@@ -27,9 +48,18 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
   /// Kept for every retry, so this booking can only be made once.
   String _key = newRequestKey();
   late BookingQuote _quote = widget.quote;
+  late Map<String, dynamic> _booking = widget.booking;
+
+  /// Sent once: a lost answer must not turn into another booking.
+  bool _sent = false;
+
+  /// The saved places that had new details.
+  List<String> _newer = const [];
   final _scroll = ScrollController();
   bool _saving = false;
   String? _error;
+
+  bool get _isChange => widget.editing != null;
 
   @override
   void dispose() {
@@ -42,13 +72,46 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
     setState(() {
       _saving = true;
       _error = null;
+      _newer = const [];
     });
     String message;
     try {
-      final shipment = await industryRepository.createBooking(_quote.id, _key);
+      if (!_sent && widget.recheck != null) {
+        final newer = await widget.recheck!();
+        if (!mounted) return;
+        if (newer != null) {
+          setState(() {
+            _booking = newer.booking;
+            _quote = newer.quote;
+            _key = newRequestKey();
+            _newer = newer.names;
+            _saving = false;
+          });
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+          return;
+        }
+      }
+      _sent = true;
+      final shipment = switch (widget.editing) {
+        final old? => await industryRepository.editBooking(
+          old,
+          _quote.id,
+          _key,
+        ),
+        null => await industryRepository.createBooking(_quote.id, _key),
+      };
       if (mounted) Navigator.pop(context, shipment);
       return;
     } on RepositoryException catch (e) {
+      _sent = false; // The server said no, so nothing was saved.
+      if (widget.editing != null &&
+          const {
+            RepositoryException.changed,
+            RepositoryException.invalidStatus,
+          }.contains(e.code)) {
+        if (mounted) Navigator.pop(context, e);
+        return;
+      }
       if (e.code == RepositoryException.profileIncomplete) {
         if (await _completeProfile()) return _confirmAgain();
       }
@@ -56,17 +119,23 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
         // The page was open for a long time. Nothing in it changed, so it is
         // checked and sent once more.
         final problem = again
-            ? 'We could not confirm your booking. Please try again.'
+            ? 'We could not ${_isChange ? 'save your changes' : 'confirm your booking'}. Please try again.'
             : await _checkAgain();
         if (problem == null) return _confirmAgain(again: true);
         message = problem;
       } else {
         message = e.message;
       }
-    } catch (_) {
-      message =
-          'We could not confirm your booking. Please try again: it will not '
-          'be booked twice.';
+    } catch (e, s) {
+      noteError(
+        e,
+        stack: s,
+        what: _isChange ? 'edit_booking' : 'create_booking',
+      );
+      message = _isChange
+          ? 'We could not save your changes. Please try again.'
+          : 'We could not confirm your booking. Please try again: it will not '
+                'be booked twice.';
     }
     if (mounted) {
       setState(() {
@@ -82,7 +151,8 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
   Future<bool> _completeProfile() async {
     try {
       await AuthService.refreshCompany();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'refresh_company');
       // The form opens with what is known.
     }
     final me = AuthService.profile.value;
@@ -100,7 +170,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
   /// What went wrong, or null when the booking can be sent again.
   Future<String?> _checkAgain() async {
     try {
-      _quote = await industryRepository.quoteBooking(widget.booking);
+      _quote = await industryRepository.quoteBooking(_booking);
       _key = newRequestKey();
       return null;
     } catch (e) {
@@ -114,7 +184,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.booking;
+    final b = _booking;
     final full = b['load_type_required'] == 'full_load';
     final truck = kTruckCatalogue
         .where((t) => t['id'] == b['truck_type_required'])
@@ -126,7 +196,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
         body: Column(
           children: [
             F1Header.bar(
-              title: 'Review your booking',
+              title: _isChange ? 'Review your changes' : 'Review your booking',
               subtitle: '${b['pickup_city']} to ${b['receiver_city']}',
               onBack: _leave,
             ),
@@ -137,6 +207,40 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                 children: [
                   if (_error != null) ...[
                     F1Notice(title: _error!, kind: F1NoticeKind.error),
+                    const SizedBox(height: 16),
+                  ],
+                  if (_newer.isNotEmpty) ...[
+                    F1Notice(
+                      title: 'A saved place has new details',
+                      body:
+                          '${_newer.join(' and ')} was changed after you chose '
+                          'it. The new details are in now. Check them and '
+                          'confirm again.',
+                      kind: F1NoticeKind.warn,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (_isChange) ...[
+                    F1Notice(
+                      title: 'You are changing',
+                      body: widget.changed.join(', '),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  // Only the owner can check these details. Nobody else is
+                  // kept from booking by that.
+                  if (AuthService.profile.value case final me?
+                      when !_isChange &&
+                          !me.isOwner &&
+                          me.company.isComplete &&
+                          !me.company.reviewed) ...[
+                    F1Notice(
+                      title: 'Your bills will go to',
+                      body:
+                          '${[?me.companyName, ?me.company.address, ?me.company.city, ?me.company.state, ?me.company.pincode].join(', ')}. '
+                          'If this is wrong, ask the owner of your company to '
+                          'correct it.',
+                    ),
                     const SizedBox(height: 16),
                   ],
                   const F1Notice(
@@ -207,7 +311,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
         ),
         bottomNavigationBar: F1ActionBar(
           action: F1Button.go(
-            'Confirm booking',
+            _isChange ? 'Save changes' : 'Confirm booking',
             loading: _saving,
             onPressed: _confirm,
           ),

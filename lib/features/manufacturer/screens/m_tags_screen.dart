@@ -10,6 +10,7 @@ import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/industry_widgets.dart' show goBack;
 import '../../../shared/widgets/list_tools.dart' show matchesSearch;
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// Package numbers as a person writes them: `1-4, 7`. Null if they are not
 /// numbers from 1 to [total].
@@ -85,7 +86,8 @@ class _MTagsScreenState extends State<MTagsScreen> with AsyncLoad<MTagsScreen> {
         'QR-tags-${s.displayCode}',
         await PdfService.tags(s, _chosen),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'tags_pdf');
       if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
     if (mounted) setState(() => _printing = false);

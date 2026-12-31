@@ -118,6 +118,40 @@ class SampleIndustryRepository implements IndustryRepository {
   }
 
   @override
+  Future<ShipmentModel> editBooking(
+    ShipmentModel seen,
+    String quoteId,
+    String key,
+  ) async {
+    final earlier = _done[key];
+    if (earlier != null) return earlier;
+    final s = await getShipment(seen.id);
+    if (s == null || !s.canEdit) {
+      throw const RepositoryException(
+        RepositoryException.invalidStatus,
+        'This shipment has already moved on. Refresh to see it.',
+      );
+    }
+    if (s.editedAt != seen.editedAt) {
+      throw const RepositoryException(
+        RepositoryException.changed,
+        'This booking was changed after you opened it. Please look at the '
+        'new details first.',
+      );
+    }
+    final saved = _quotes[quoteId];
+    if (saved == null || DateTime.now().isAfter(saved.$1.expiresAt)) {
+      throw const RepositoryException(
+        RepositoryException.quoteExpired,
+        'This took too long. Please try again.',
+      );
+    }
+    _done[key] = _store.editShipment(s.id, saved.$2);
+    _changed();
+    return _done[key]!;
+  }
+
+  @override
   Future<void> requestCancellation(
     String shipmentId,
     String reason,
@@ -132,7 +166,7 @@ class SampleIndustryRepository implements IndustryRepository {
     }
     if (s.isAskedToCancel) return;
     final request = await support.open(
-      SupportTopic.booking,
+      SupportTopic.cancel,
       'Please cancel ${s.displayCode}. $reason',
       shipmentId: shipmentId,
       key: key,
@@ -432,9 +466,14 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<Payment>> listPayments({
     String search = '',
+    int? days,
     PageCursor? after,
   }) async => _page(
-    _store.payments.where((p) => _has(search, [p.invoiceNumber, p.reference])),
+    _store.payments.where(
+      (p) =>
+          _has(search, [p.invoiceNumber, p.reference]) &&
+          (days == null || DateTime.now().difference(p.paidAt).inDays < days),
+    ),
     (p) => p.paidAt,
     (p) => p.id,
     after,
@@ -535,14 +574,17 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   }) async => _page(
     _store.notifications.where(
-      (n) => switch (filter) {
-        NoticeFilter.all => true,
-        NoticeFilter.unread => !n.read,
-        _ => n.type == filter.name,
-      },
+      (n) =>
+          _has(search, [n.title, n.body]) &&
+          switch (filter) {
+            NoticeFilter.all => true,
+            NoticeFilter.unread => !n.read,
+            _ => n.type == filter.name,
+          },
     ),
     (n) => n.createdAt,
     (n) => n.id,

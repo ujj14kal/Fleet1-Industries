@@ -15,6 +15,7 @@ import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'backend_call.dart';
 import 'industry_repository.dart';
+import '../errors/error_report.dart';
 
 typedef _Json = Map<String, dynamic>;
 typedef _Query = PostgrestFilterBuilder<PostgrestList>;
@@ -41,17 +42,34 @@ class SupabaseIndustryRepository implements IndustryRepository {
 
   void _changed() => industryDataChanged.value++;
 
-  Future<T> _call<T>(Future<T> Function() call) =>
-      backendCall(call, timeout: timeout);
+  /// One call. [what] names it for FLEET1 when it fails, after the last try.
+  Future<T> _call<T>(
+    String what,
+    Future<T> Function() call, {
+    bool repeatable = false,
+    Object? booking,
+  }) {
+    Future<T> once() => backendCall(call, timeout: timeout);
+    return noted(
+      what,
+      () => repeatable ? withRetries(once) : once(),
+      booking: booking as String?,
+    );
+  }
 
   Future<dynamic> _rpc(String name, [_Json? params]) {
-    Future<dynamic> once() =>
-        _call(() async => await _client.rpc(name, params: params));
     // Reading, and actions with a request key, which the server does only once.
     final repeatable =
         name.startsWith(RegExp('list_|get_|dashboard_|quote_')) ||
         (params?.containsKey('p_key') ?? false);
-    return repeatable ? withRetries(once) : once();
+    return _call(
+      name,
+      () async => await _client.rpc(name, params: params),
+      repeatable: repeatable,
+      booking:
+          params?['p_shipment_id'] ??
+          (name == 'get_shipment' ? params!['p_id'] : null),
+    );
   }
 
   static _Json _map(dynamic row) => _Json.from(row as Map);
@@ -77,7 +95,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
   Future<BookingQuote> quoteBooking(Map<String, dynamic> booking) async {
     // Checking twice is harmless.
     final q = _map(
-      await withRetries(() => _maps({'action': 'quote', 'booking': booking})),
+      await _maps({'action': 'quote', 'booking': booking}, repeatable: true),
     );
     return BookingQuote(q['quote_id'] as String, _time(q['expires_at']));
   }
@@ -86,6 +104,26 @@ class SupabaseIndustryRepository implements IndustryRepository {
   Future<ShipmentModel> createBooking(String quoteId, String key) async {
     final s = ShipmentModel.fromJson(
       _map(await _rpc('create_booking', {'p_quote_id': quoteId, 'p_key': key})),
+    );
+    _changed();
+    return s;
+  }
+
+  @override
+  Future<ShipmentModel> editBooking(
+    ShipmentModel seen,
+    String quoteId,
+    String key,
+  ) async {
+    final s = ShipmentModel.fromJson(
+      _map(
+        await _rpc('edit_booking', {
+          'p_shipment_id': seen.id,
+          'p_quote_id': quoteId,
+          'p_seen': seen.updatedAt?.toUtc().toIso8601String(),
+          'p_key': key,
+        }),
+      ),
     );
     _changed();
     return s;
@@ -199,8 +237,10 @@ class SupabaseIndustryRepository implements IndustryRepository {
   }
 
   @override
-  Future<Uint8List> proofPhoto(String path) =>
-      _call(() => _client.storage.from('delivery-proofs').download(path));
+  Future<Uint8List> proofPhoto(String path) => _call(
+    'proof_photo',
+    () => _client.storage.from('delivery-proofs').download(path),
+  );
 
   @override
   Future<List<PackageTag>> getTags(String shipmentId) async => [
@@ -246,7 +286,12 @@ class SupabaseIndustryRepository implements IndustryRepository {
             ),
             callback: (_) => out.add(null),
           )
-          .subscribe((status, _) {
+          .subscribe((status, error) {
+            // The page still asks by itself, only less often.
+            if (error != null &&
+                status == RealtimeSubscribeStatus.channelError) {
+              noteError(error, what: 'live_updates', booking: id);
+            }
             if (status != RealtimeSubscribeStatus.subscribed) return;
             // After a dropped link, something may have changed unseen.
             if (joined) out.add(null);
@@ -265,6 +310,8 @@ class SupabaseIndustryRepository implements IndustryRepository {
     if (!s.isTrackable) return const Stream.empty();
     return _repeat(() async {
       final p = await _call(
+        'get_truck_position',
+        booking: s.id,
         () async => await _client.rpc(
           'get_truck_position',
           params: {'p_shipment_id': s.id},
@@ -328,7 +375,10 @@ class SupabaseIndustryRepository implements IndustryRepository {
   Stream<List<OrderTruck>> watchOrderTrucks() => _repeat(
     () async => [
       for (final row in _rows(
-        await _call(() async => await _client.rpc('list_order_trucks')),
+        await _call(
+          'list_order_trucks',
+          () async => await _client.rpc('list_order_trucks'),
+        ),
       ))
         OrderTruck.fromJson(row),
     ],
@@ -387,6 +437,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
     }
     if (_organisationOf != user) {
       final row = await _call(
+        'my_company',
         () => _client
             .from('organisation_members')
             .select('organisation_id')
@@ -419,6 +470,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
       );
     }
     final rows = await _call(
+      'list_$table',
       () async => await query
           .order('created_at', ascending: false)
           .order('id', ascending: false)
@@ -459,8 +511,10 @@ class SupabaseIndustryRepository implements IndustryRepository {
   }
 
   @override
-  Future<Uint8List> quotationPdf(String path) =>
-      _call(() => _client.storage.from('quotations').download(path));
+  Future<Uint8List> quotationPdf(String path) => _call(
+    'quotation_pdf',
+    () => _client.storage.from('quotations').download(path),
+  );
 
   @override
   Future<PageOf<Invoice>> listInvoices({
@@ -500,6 +554,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
 
   Future<Invoice?> _oneInvoice(String column, String value) async {
     final row = await _call(
+      'get_invoice',
       () => _client
           .from('invoices')
           .select('id, $_invoiceColumns')
@@ -519,6 +574,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<Payment>> listPayments({
     String search = '',
+    int? days,
     PageCursor? after,
   }) => _table(
     'payments',
@@ -533,7 +589,19 @@ class SupabaseIndustryRepository implements IndustryRepository {
       paidAt: _time(p['paid_at']),
     ),
     after,
-    where: (q) => _search(q, search, ['invoice_number', 'gateway_reference']),
+    where: (q) => _search(
+      days == null
+          ? q
+          : q.gte(
+              'paid_at',
+              DateTime.now()
+                  .toUtc()
+                  .subtract(Duration(days: days))
+                  .toIso8601String(),
+            ),
+      search,
+      ['invoice_number', 'gateway_reference'],
+    ),
   );
 
   @override
@@ -603,6 +671,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   }) => _table(
     'notifications',
@@ -618,11 +687,15 @@ class SupabaseIndustryRepository implements IndustryRepository {
     ),
     after,
     ofCompany: false,
-    where: (q) => switch (filter) {
-      NoticeFilter.all => q,
-      NoticeFilter.unread => q.isFilter('read_at', null),
-      _ => q.eq('type', filter.name),
-    },
+    where: (q) => _search(
+      switch (filter) {
+        NoticeFilter.all => q,
+        NoticeFilter.unread => q.isFilter('read_at', null),
+        _ => q.eq('type', filter.name),
+      },
+      search,
+      ['title', 'body'],
+    ),
   );
 
   @override
@@ -664,9 +737,13 @@ class SupabaseIndustryRepository implements IndustryRepository {
       _rpc('delete_location', {'p_id': id});
 
   // ── Google Maps, through the `maps` function ─────────────
-  Future<dynamic> _maps(Map<String, Object?> body) => _call(
-    () async => (await _client.functions.invoke('maps', body: body)).data,
-  );
+  Future<dynamic> _maps(Map<String, Object?> body, {bool repeatable = false}) =>
+      _call(
+        'maps',
+        repeatable: repeatable,
+        booking: body['shipment_id'],
+        () async => (await _client.functions.invoke('maps', body: body)).data,
+      );
 
   @override
   Future<List<PlaceMatch>> searchPlaces(String text, String session) async => [
@@ -743,6 +820,7 @@ class SupabaseIndustryRepository implements IndustryRepository {
     required TeamRole role,
     required String key,
   }) => _call(
+    'invite_member',
     () => _client.functions.invoke(
       'invite_member',
       body: {

@@ -25,6 +25,7 @@ import '../models/shipment_model.dart';
 import '../repositories/industry_repository.dart';
 import '../repositories/request_key.dart';
 import '../services/auth_service.dart';
+import '../errors/error_report.dart';
 
 final rootKey = GlobalKey<NavigatorState>();
 
@@ -34,11 +35,30 @@ SupportKit get _supportKit => SupportKit(
   newKey: newRequestKey,
   errorText: errorMessage,
   fresh: industryDataChanged,
+  person: AuthService.profile.value?.id ?? '',
+  bookings: () async => [
+    for (final s in (await industryRepository.listShipments(limit: 20)).items)
+      (
+        id: s.id,
+        code: s.displayCode,
+        route: '${s.pickupCity} to ${s.receiverCity}',
+        status: s.status,
+      ),
+  ],
 );
 
 final appRouter = GoRouter(
   navigatorKey: rootKey,
   initialLocation: '/splash',
+  // An address that is no page, for example from an old notification.
+  onException: (_, state, router) {
+    noteError(
+      state.error ?? StateError('No page'),
+      what: 'open_page',
+      code: 'NO_PAGE',
+    );
+    router.go('/splash');
+  },
   routes: [
     GoRoute(
       path: '/splash',
@@ -68,7 +88,9 @@ final appRouter = GoRouter(
     // ── Manufacturer screens opened above the tabs ────────
     GoRoute(
       path: '/forgot-password',
-      builder: (_, _) => const ForgotPasswordScreen(),
+      builder: (_, s) => ForgotPasswordScreen(
+        email: s.extra is String ? s.extra! as String : '',
+      ),
     ),
     GoRoute(path: '/m/locations', builder: (_, _) => const MLocationsScreen()),
     GoRoute(path: '/m/team', builder: (_, _) => const MTeamScreen()),
@@ -184,3 +206,10 @@ final appRouter = GoRouter(
     ),
   ],
 );
+
+/// The page that is open, for error reports: `/m/shipments/:id`, without ids.
+String openPage() {
+  final list = appRouter.routerDelegate.currentConfiguration;
+  final top = list.lastOrNull;
+  return top is ImperativeRouteMatch ? top.matches.fullPath : list.fullPath;
+}

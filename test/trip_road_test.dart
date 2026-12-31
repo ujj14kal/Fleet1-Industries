@@ -29,6 +29,7 @@ void main() {
     expect(trip.report(report(0, at(20, 4000))), isTrue, reason: 'load it');
     expect(trip.wantsRoad(clock(0)), isFalse);
     expect(trip.ahead!.minutes, 12);
+    expect(trip.drivingLeft, 12);
     expect(north(trip.ahead!.points.first), closeTo(4000, 1));
     trip.taken = [at(0, 0), at(5, 2500), at(20, 4000)];
     expect(trip.report(report(10, at(0, 4100))), isFalse);
@@ -42,6 +43,7 @@ void main() {
     final trip = TripRoad(toPickup: false)..planned = straight(0);
     trip.report(report(0, at(900, 4000)));
     expect(trip.wantsRoad(clock(1)), isTrue);
+    expect(trip.drivingLeft, isNull, reason: 'the time would be wrong');
     trip.asking(clock(1));
     expect(trip.wantsRoad(clock(60)), isFalse);
     // No answer: the whole planned road stays.

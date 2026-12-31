@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'number_proof.dart';
+import '../errors/error_report.dart';
 
 /// Signing in with a mobile number: our server says whether the number has a
 /// login, [NumberProof] proves who holds it, and our server opens the login.
@@ -37,8 +38,9 @@ class PhoneLogin {
     _sent = false;
     try {
       await _proof.forget();
-    } catch (_) {
+    } catch (e, s) {
       // It ends by itself within the hour.
+      noteError(e, stack: s, what: 'phone_login_done');
     }
   }
 }

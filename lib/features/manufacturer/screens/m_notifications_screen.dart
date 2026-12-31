@@ -5,10 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../design/design.dart';
-import '../../../shared/paging/paged_list.dart' show PagedController;
+import '../../../shared/paging/paged_list.dart' show PagedController, PagedEnd;
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDateTime, goBack;
+import 'm_shipment_parts.dart' show ShipmentSearch;
 
 class MNotificationsScreen extends StatefulWidget {
   const MNotificationsScreen({super.key});
@@ -22,9 +23,14 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
   void refresh() => _list.refresh();
 
   NoticeFilter _filter = NoticeFilter.all;
+  final _text = TextEditingController();
+  String _search = '';
   late final _list = PagedController<AppNotification>(
-    (after) =>
-        industryRepository.listNotifications(filter: _filter, after: after),
+    (after) => industryRepository.listNotifications(
+      filter: _filter,
+      search: _search,
+      after: after,
+    ),
   );
 
   @override
@@ -36,6 +42,7 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
   @override
   void dispose() {
     _list.dispose();
+    _text.dispose();
     super.dispose();
   }
 
@@ -54,6 +61,14 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
 
   void _show(NoticeFilter filter) {
     setState(() => _filter = filter);
+    _list.refresh(clear: true);
+  }
+
+  /// From 3 letters, as everywhere.
+  void _find(String text) {
+    final search = text.length < 3 ? '' : text;
+    if (search == _search) return;
+    _search = search;
     _list.refresh(clear: true);
   }
 
@@ -81,13 +96,28 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
         F1Header.bar(
           title: 'Notifications',
           onBack: () => goBack(context),
-          child: F1Chips(
-            chips: [
-              for (final MapEntry(key: value, value: label) in _filters.entries)
-                (value: value, label: label, count: null),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: F1Space.gutter),
+                child: ShipmentSearch(
+                  placeholder: 'Booking, bill or city',
+                  controller: _text,
+                  onSearch: _find,
+                ),
+              ),
+              F1Chips(
+                chips: [
+                  for (final MapEntry(key: value, value: label)
+                      in _filters.entries)
+                    (value: value, label: label, count: null),
+                ],
+                selected: _filter,
+                onSelected: _show,
+              ),
             ],
-            selected: _filter,
-            onSelected: _show,
           ),
         ),
         Expanded(
@@ -96,29 +126,27 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
             builder: (context, _) => RefreshIndicator(
               color: F1Colors.navy,
               onRefresh: _list.refresh,
-              child: CustomScrollView(
+              child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      F1Space.gutter,
-                      8,
-                      F1Space.gutter,
-                      F1Space.s24 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: F1Link('Mark all read', onTap: _markRead),
-                          ),
-                        ),
-                        if (_list.items.isNotEmpty) _rows(),
-                        SliverToBoxAdapter(child: _end()),
-                      ],
-                    ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  F1Space.gutter,
+                  8,
+                  F1Space.gutter,
+                  F1Space.s24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: F1Link('Mark all read', onTap: _markRead),
                   ),
+                  if (_list.items.isNotEmpty)
+                    F1Panel(
+                      padding: EdgeInsets.zero,
+                      zones: [for (final n in _list.rows) _row(n)],
+                    ),
+                  _end(),
                 ],
               ),
             ),
@@ -128,45 +156,9 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
     ),
   );
 
-  /// Looks like one [F1Panel], but only builds the rows that are on screen.
-  Widget _rows() {
-    final items = _list.items;
-    return DecoratedSliver(
-      decoration: BoxDecoration(
-        color: F1Colors.surface,
-        borderRadius: F1Radius.card,
-        border: Border.all(color: F1Colors.line),
-      ),
-      sliver: SliverList.separated(
-        itemCount: items.length,
-        separatorBuilder: (_, _) =>
-            const Divider(height: 1, thickness: 1, color: F1Colors.line),
-        itemBuilder: (_, i) {
-          // Five rows before the end, so scrolling does not have to wait.
-          if (i >= items.length - 5) _more();
-          final round = F1Radius.card.topLeft;
-          return _row(
-            items[i],
-            BorderRadius.vertical(
-              top: i == 0 ? round : Radius.zero,
-              bottom: i == items.length - 1 ? round : Radius.zero,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _more() {
-    // After an error, wait for the user to press Try again.
-    if (!_list.hasMore || _list.loading || _list.error != null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
-  }
-
-  Widget _row(AppNotification n, BorderRadius corners) => Material(
+  Widget _row(AppNotification n) => Material(
     type: MaterialType.transparency,
     child: InkWell(
-      borderRadius: corners,
       onTap: () => _open(n),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -238,44 +230,34 @@ class _MNotificationsScreenState extends State<MNotificationsScreen>
 
   /// What comes after the rows: an error, "nothing here" or more loading.
   Widget _end() {
-    if (_list.error != null) {
-      final retry = _list.hasMore ? _list.loadMore : _list.refresh;
-      return _list.items.isEmpty
-          ? F1LoadFailed(
-              title: 'Could not load',
-              body: errorMessage(_list.error!),
-              onRetry: retry,
-            )
-          : Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: F1Notice(
-                kind: F1NoticeKind.error,
-                title: 'Could not load',
-                body: errorMessage(_list.error!),
-                action: 'Try again',
-                onAction: retry,
-              ),
-            );
+    if (_list.items.isNotEmpty) {
+      return PagedEnd(_list, padding: const EdgeInsets.only(top: 8));
     }
-    if (_list.items.isEmpty && _list.loaded) {
+    if (_list.error case final error?) {
+      return F1LoadFailed(
+        title: 'Could not load',
+        body: errorMessage(error),
+        onRetry: _list.refresh,
+      );
+    }
+    if (_list.loaded) {
       return F1Empty(
         icon: F1Icons.bell,
         title: 'Nothing here',
-        body: _filter == NoticeFilter.all
+        body: _search.isNotEmpty
+            ? 'No notification matches. Try another word.'
+            : _filter == NoticeFilter.all
             ? 'News about your shipments and bills will show here.'
             : 'No notifications of this kind.',
       );
     }
-    if (_list.items.isNotEmpty && !_list.hasMore) {
-      return const SizedBox.shrink();
-    }
     return Padding(
-      padding: EdgeInsets.only(top: _list.items.isEmpty ? 0 : 12),
+      padding: EdgeInsets.zero,
       child: Semantics(
         label: 'Loading',
         child: F1Panel(
           zones: [
-            for (var i = 0; i < (_list.items.isEmpty ? 4 : 1); i++)
+            for (var i = 0; i < 4; i++)
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 8,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'industry_widgets.dart';
+import '../../core/errors/error_report.dart';
 
 /// Help with the app.
 const kSupportEmail = 'support@fleet1.in';
@@ -17,7 +18,8 @@ Future<void> openPrivacyPolicy(BuildContext context) async {
       Uri.https('www.fleet1.in', '/privacy.html'),
       mode: LaunchMode.externalApplication,
     );
-  } catch (_) {
+  } catch (e, s) {
+    noteError(e, stack: s, what: 'open_browser');
     // Falls through to the message below.
   }
   if (!opened && context.mounted) {
@@ -33,7 +35,8 @@ Future<void> writeEmail(BuildContext context, String address) async {
       Uri(scheme: 'mailto', path: address),
       mode: LaunchMode.externalApplication,
     );
-  } catch (_) {
+  } catch (e, s) {
+    noteError(e, stack: s, what: 'open_email_app');
     // Falls through to the message below.
   }
   if (!opened && context.mounted) {

@@ -25,6 +25,9 @@ class PickedPlace {
 
   /// The company's saved location it came from, with the person to contact.
   final SavedLocation? saved;
+
+  /// Found on Google, but the company has this very place among its saved ones.
+  final SavedLocation? known;
   const PickedPlace({
     required this.placeId,
     required this.address,
@@ -32,6 +35,7 @@ class PickedPlace {
     this.city,
     this.state,
     this.saved,
+    this.known,
   });
 }
 
@@ -46,9 +50,7 @@ class RoadRoute {
   const RoadRoute(this.points, this.km, this.minutes, {this.credit});
 
   /// Driving time without stops, such as "23 h 20 min".
-  String get driveTime => minutes < 60
-      ? '$minutes min'
-      : '${minutes ~/ 60} h${minutes % 60 == 0 ? '' : ' ${minutes % 60} min'}';
+  String get driveTime => driveTimeOf(minutes);
 }
 
 /// [line] without the points that sit within about 10 metres of it. A long road
@@ -155,3 +157,8 @@ List<LatLng> decodePolyline(String encoded) {
   }
   return points;
 }
+
+/// `2 h 10 min`
+String driveTimeOf(int minutes) => minutes < 60
+    ? '$minutes min'
+    : '${minutes ~/ 60} h${minutes % 60 == 0 ? '' : ' ${minutes % 60} min'}';

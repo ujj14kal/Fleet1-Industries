@@ -10,6 +10,7 @@ import '../../../design/design.dart';
 import '../../../shared/paging/paged_list.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MShipmentsTab extends StatefulWidget {
   final int initialTab;
@@ -44,6 +45,7 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
       search: _search,
       after: after,
     ),
+    size: kBookings,
   );
 
   static int _valid(int tab) => tab >= 0 && tab < _groups.length ? tab : 0;
@@ -84,7 +86,9 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
       // The first numbers make the chips wider.
       if (_totals == null) _bringChipIntoView();
       setState(() => _totals = totals);
-    } catch (_) {}
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'shipment_totals');
+    }
   }
 
   /// Keeps the address in step, so a link to a tab always opens that tab.
@@ -199,41 +203,45 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
   }
 
   Widget _rows() {
-    final items = _list.items;
-    // Below the rows, while there is more to come or something went wrong.
-    final end = items.isEmpty || _list.error != null || _list.hasMore;
-    return ListView.builder(
+    final items = _list.rows;
+    // Below the rows, while there are others or something went wrong.
+    final end = _list.error != null || _list.needsPages;
+    final t = _totals;
+    final total = _search.isNotEmpty
+        ? null
+        : [t?.total, t?.active, t?.delivered, null][_tab];
+    return ListView(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(F1Space.gutter),
-      itemCount: items.length + (end ? 1 : 0),
-      itemBuilder: (context, i) {
-        // Five rows before the end, so scrolling does not have to wait.
-        if (i >= items.length - 5) _more();
-        if (i == items.length) return items.isEmpty ? _noRows() : _end();
-        final s = items[i];
-        return PanelSlice(
-          first: i == 0,
-          last: !end && i == items.length - 1,
-          child: F1ShipmentRow(
-            from: s.pickupCity,
-            to: s.receiverCity,
-            sub:
-                '${s.displayCode} · ${s.goodsDescription} · '
-                '${shipmentWhen(s.createdAt)}',
-            status: F1Status.of(s.status),
-            onTap: () => context.push('/m/shipment/${s.id}'),
+      children: [
+        if (items.isEmpty) _noRows(),
+        for (final (i, s) in items.indexed)
+          PanelSlice(
+            first: i == 0,
+            last: !end && i == items.length - 1,
+            child: F1ShipmentRow(
+              from: s.pickupCity,
+              to: s.receiverCity,
+              sub:
+                  '${s.displayCode} · ${s.goodsDescription} · '
+                  '${shipmentWhen(s.createdAt)}',
+              status: F1Status.of(s.status),
+              onTap: () => context.push('/m/shipment/${s.id}'),
+            ),
           ),
-        );
-      },
+        if (items.isNotEmpty && end)
+          PanelSlice(
+            first: false,
+            last: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+              child: PagedEnd(_list, total: total),
+            ),
+          ),
+      ],
     );
-  }
-
-  void _more() {
-    // After an error, wait for the person to press Try again.
-    if (!_list.hasMore || _list.loading || _list.error != null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _list.loadMore());
   }
 
   /// In place of the first row.
@@ -244,7 +252,7 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     if (!_list.loaded) {
       return F1Panel(
         padding: EdgeInsets.zero,
-        zones: [for (var i = 0; i < 6; i++) const _RowSkeleton()],
+        zones: [for (var i = 0; i < kBookings; i++) const _RowSkeleton()],
       );
     }
     if (_tab == 0 && _search.isEmpty) {
@@ -265,29 +273,6 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
       onAction: _showAll,
     );
   }
-
-  /// Closes the panel under the last row.
-  Widget _end() => PanelSlice(
-    first: false,
-    last: true,
-    child: _list.error == null
-        ? const _RowSkeleton()
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-            child: Row(
-              spacing: 12,
-              children: [
-                Expanded(
-                  child: Text(errorMessage(_list.error!), style: F1Text.sub),
-                ),
-                F1Link(
-                  'Try again',
-                  onTap: _list.hasMore ? _list.loadMore : _refresh,
-                ),
-              ],
-            ),
-          ),
-  );
 }
 
 /// The shape of an [F1ShipmentRow].

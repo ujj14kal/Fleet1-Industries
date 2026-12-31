@@ -10,13 +10,15 @@ import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/pdf_service.dart';
 import '../../../design/design.dart';
-import '../../support/support_screens.dart' show askAboutShipment;
+import '../../support/support_screens.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatKg, formatRupees, goBack;
+import 'm_create_shipment_screen.dart';
 import 'm_shipment_cancel.dart';
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MShipmentDetailScreen extends StatefulWidget {
   final String shipmentId;
@@ -42,7 +44,10 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
     super.initState();
     _changes = industryRepository
         .shipmentChanges(widget.shipmentId)
-        .listen((_) => industryDataChanged.value++, onError: (_) {});
+        .listen(
+          (_) => industryDataChanged.value++,
+          onError: (Object e) => noteError(e, what: 'live_updates'),
+        );
     load();
   }
 
@@ -84,9 +89,30 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
   Future<DeliveryCode?> _deliveryCode(String id) async {
     try {
       return await industryRepository.getDeliveryCode(id);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'get_delivery_code');
       return null;
     }
+  }
+
+  /// Why a change was not saved.
+  RepositoryException? _refused;
+
+  Future<void> _change(ShipmentModel s) async {
+    setState(() => _refused = null);
+    final result = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<Object>(MaterialPageRoute(builder: (_) => MCreateTab(editing: s)));
+    if (!mounted || result == null) return;
+    if (result is RepositoryException) {
+      setState(() => _refused = result);
+      return unawaited(load());
+    }
+    showF1Toast(
+      context,
+      'Booking changed. If you printed its QR tags, print them again.',
+    );
   }
 
   Future<void> _receipt(ShipmentModel s) async {
@@ -96,7 +122,8 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
         'Booking-${s.displayCode}',
         await PdfService.bookingReceipt(s, profile),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'booking_pdf');
       if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
   }
@@ -167,6 +194,12 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
               Text(news, style: F1Text.sub),
           ],
         ),
+        if (_refused case final refused?)
+          F1Notice(
+            title: 'Your changes were not saved',
+            body: refused.message,
+            kind: F1NoticeKind.warn,
+          ),
         if (s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
         if (_code case final code?)
           _CodeCard(key: ValueKey(code.code), shipment: s, code: code),
@@ -174,11 +207,34 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           _DriverCard(shipment: s)
         else if (status.stage == 0)
           const _WaitingCard(),
+        if (s.canEdit)
+          F1Button(
+            'Change booking',
+            kind: F1ButtonKind.ghost,
+            onPressed: () => _change(s),
+          ),
         if (s.isTrackable)
           F1Button.go(
             'Track truck',
             onPressed: () => context.go('/m/tracking?id=${s.id}'),
           ),
+        F1Button(
+          'Report an issue',
+          kind: F1ButtonKind.ghost,
+          onPressed: () => reportShipmentIssue(
+            context,
+            '/m',
+            id: s.id,
+            code: s.displayCode,
+            status: s.status,
+          ),
+        ),
+        ReportedIssues(
+          desk: industryRepository.support,
+          home: '/m',
+          fresh: industryDataChanged,
+          shipmentId: s.id,
+        ),
         F1Panel(
           padding: EdgeInsets.zero,
           zones: [
@@ -290,11 +346,6 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             onTap: _invoice == null
                 ? null
                 : () => context.push('/m/invoice/${_invoice!.id}'),
-          ),
-          F1Row(
-            title: 'Get help with this shipment',
-            sub: 'FLEET1 answers in this app',
-            onTap: () => askAboutShipment(context, '/m', s.id, s.displayCode),
           ),
         ]),
         _section('Pickup and delivery', [

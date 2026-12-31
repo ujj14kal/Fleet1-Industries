@@ -13,6 +13,7 @@ import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'sample_industry_repository.dart';
 import 'supabase_industry_repository.dart';
+import '../errors/error_report.dart';
 
 /// Where the Industry app gets and saves everything. Screens use only this,
 /// so sample data can be swapped for the backend without touching them.
@@ -81,6 +82,8 @@ class RepositoryException implements Exception {
   static const quoteExpired = 'QUOTE_EXPIRED';
   static const overWeight = 'OVER_WEIGHT';
   static const profileIncomplete = 'PROFILE_INCOMPLETE';
+  static const changed = 'CHANGED';
+  static const invalidStatus = 'INVALID_STATUS';
   static const noReport = 'NO_REPORT';
   final String code, message;
   const RepositoryException(this.code, this.message);
@@ -88,9 +91,16 @@ class RepositoryException implements Exception {
   String toString() => message;
 }
 
-String errorMessage(Object error) => error is RepositoryException
-    ? error.message
-    : 'Could not reach FLEET1. Check your internet and try again.';
+/// What a page tells the person. A fault that nobody wrote down yet, such as an
+/// answer the app cannot read, is written down here.
+String errorMessage(Object error) {
+  noteError(error);
+  return switch (error) {
+    RepositoryException() => error.message,
+    Error() || FormatException() => ErrorReporter.plain,
+    _ => 'Could not reach FLEET1. Check your internet and try again.',
+  };
+}
 
 abstract interface class IndustryRepository {
   /// Questions to FLEET1 and the answers.
@@ -104,6 +114,14 @@ abstract interface class IndustryRepository {
   /// [key] is made once per booking and reused on every retry, so a double
   /// tap or a lost reply can never create a second booking.
   Future<ShipmentModel> createBooking(String quoteId, String key);
+
+  /// Changes a booking until a transporter has it. The server refuses when it
+  /// was changed by somebody else after [seen] was read.
+  Future<ShipmentModel> editBooking(
+    ShipmentModel seen,
+    String quoteId,
+    String key,
+  );
 
   /// Customers never cancel by themselves: FLEET1 decides.
   Future<void> requestCancellation(
@@ -178,7 +196,12 @@ abstract interface class IndustryRepository {
   });
 
   /// [search] is part of the invoice number or payment reference.
-  Future<PageOf<Payment>> listPayments({String search = '', PageCursor? after});
+  /// [days]: only payments of the last so many days.
+  Future<PageOf<Payment>> listPayments({
+    String search = '',
+    int? days,
+    PageCursor? after,
+  });
   Future<Invoice?> getInvoice(String id);
   Future<Invoice?> getInvoiceForShipment(String shipmentId);
 
@@ -202,6 +225,7 @@ abstract interface class IndustryRepository {
 
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   });
 

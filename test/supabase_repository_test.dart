@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fleet1_app/core/errors/error_report.dart';
+import 'package:fleet1_app/core/errors/reports.dart';
 import 'package:fleet1_app/core/models/industry_models.dart';
 import 'package:fleet1_app/core/models/order_transporter.dart';
 import 'package:fleet1_app/core/models/payment_models.dart';
@@ -124,6 +126,26 @@ void main() {
     answer = (_) => json(row());
     expect((await repo.createBooking('q1', 'k1')).id, 's1');
     expect(requests.map((r) => r.body).toSet(), hasLength(1));
+  });
+
+  test('a change says which state of the booking the person saw', () async {
+    final repo = build();
+    answer = (_) => json({
+      ...row(),
+      'updated_at': '2026-01-02T03:04:05.123456+00:00',
+      'can_edit': true,
+    });
+    final seen = (await repo.getShipment('s1'))!;
+    expect(seen.canEdit, isTrue);
+    requests.clear();
+    await repo.editBooking(seen, 'q1', 'k1');
+    expect(requests.single.url.path, endsWith('/rpc/edit_booking'));
+    expect(jsonDecode(requests.single.body), {
+      'p_shipment_id': 's1',
+      'p_quote_id': 'q1',
+      'p_seen': '2026-01-02T03:04:05.123456Z',
+      'p_key': 'k1',
+    });
   });
 
   test('a busy server is asked again, with the same key', () async {
@@ -649,5 +671,50 @@ void main() {
       'Your quotation',
     );
     expect((await bill([], null))!.quotation, isNull);
+  });
+
+  test('FLEET1 hears once what failed, and refusals are counted', () async {
+    final heard = errorReporter = ErrorReporter(
+      app: 'test',
+      url: '',
+      key: '',
+      version: '',
+      refusal: refusalOf,
+    );
+    addTearDown(() => errorReporter = null);
+    final repo = build(timeout: const Duration(milliseconds: 50));
+    const id = '0b9f2c3a-1111-4222-8333-444455556666';
+    answer = (_) => json({'code': 'PGRST003', 'message': 'no room'}, 504);
+    await expectLater(repo.getShipment(id), throwsA(anything));
+    expect(requests, hasLength(3));
+    expect(
+      heard.waiting.single,
+      allOf(
+        containsPair('what', 'get_shipment'),
+        containsPair('code', 'PGRST003'),
+        containsPair('booking', id),
+        containsPair('times', 1),
+        containsPair('expected', false),
+      ),
+    );
+    answer = (_) =>
+        json({'code': 'P0001', 'message': 'NOT_ALLOWED', 'details': 'x'}, 400);
+    await expectLater(repo.dashboardSummary(), throwsA(anything));
+    expect(heard.waiting.last, containsPair('code', 'NOT_ALLOWED'));
+    expect(heard.waiting.last, containsPair('expected', true));
+    answer = (_) => Completer<http.Response>().future;
+    await expectLater(repo.dashboardSummary(), throwsA(anything));
+    expect(heard.waiting.last, containsPair('code', 'TIMEOUT'));
+    expect(heard.waiting, hasLength(3));
+
+    // An answer the app cannot read.
+    answer = (_) => json({'id': 5});
+    try {
+      await repo.getShipment(id);
+      fail('This is no shipment');
+    } on TypeError catch (e) {
+      expect(errorMessage(e), ErrorReporter.plain);
+      expect(heard.waiting.last, containsPair('kind', 'crash'));
+    }
   });
 }

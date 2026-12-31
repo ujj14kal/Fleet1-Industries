@@ -8,6 +8,7 @@ import '../../core/repositories/industry_repository.dart';
 import '../../core/repositories/request_key.dart';
 import '../../design/design.dart';
 import 'list_tools.dart';
+import '../../core/errors/error_report.dart';
 
 /// Opens the Google address search for a 'pickup' or 'delivery', starting with
 /// [text]. [showSaved] also offers the company's saved locations of that type.
@@ -80,7 +81,8 @@ class _PlaceSearchState extends State<_PlaceSearch> {
         for (final l in all)
           if (l.type == widget.type) l,
       ];
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'saved_locations');
       _savedFailed = true;
     }
     if (mounted) setState(() => _saved = found);
@@ -150,6 +152,10 @@ class _PlaceSearchState extends State<_PlaceSearch> {
       if (!mounted || ask != _asked) return;
       // Keeps the name of a factory or shop, which the address leaves out.
       final named = p.address.toLowerCase().contains(match.title.toLowerCase());
+      final same = [
+        for (final l in _saved ?? const <SavedLocation>[])
+          if (l.placeId == p.placeId) l,
+      ];
       Navigator.pop(
         context,
         PickedPlace(
@@ -159,6 +165,8 @@ class _PlaceSearchState extends State<_PlaceSearch> {
           city: p.city,
           state: p.state,
           saved: _old,
+          // With two contacts at one place, nobody knows which one is meant.
+          known: same.length == 1 ? same.single : null,
         ),
       );
     } catch (e) {

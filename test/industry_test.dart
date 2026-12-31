@@ -271,10 +271,12 @@ void main() {
 
   Future<void> typeRoute(WidgetTester tester) async {
     await typeStop(tester, 'Contact name');
-    await choose(tester, find.text('Pickup address'), 'Agra');
-    await choose(tester, find.text('Delivery address'), 'Ajmer');
+    await choose(tester, find.text('Choose pickup address'), 'Agra');
     await tap(tester, find.widgetWithText(TextField, 'Choose a date'));
     await tap(tester, find.text('OK'));
+    await tap(tester, find.text('Next'));
+    await typeStop(tester, 'Receiver name');
+    await choose(tester, find.text('Choose delivery address'), 'Ajmer');
     await tap(tester, find.text('Next'));
   }
 
@@ -298,9 +300,6 @@ void main() {
     await type(tester, 'Total weight', '500');
     await type(tester, 'Value of the goods', '60000');
     await tap(tester, find.text('Next'));
-    await tap(tester, find.text('Next'));
-
-    await typeStop(tester, 'Name');
     await tap(tester, find.text('Review'));
 
     expect(find.text('Review your booking'), findsOneWidget);

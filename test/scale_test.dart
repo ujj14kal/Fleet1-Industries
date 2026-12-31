@@ -218,7 +218,7 @@ void main() {
     expect(store.shipments.length, before + 1);
   });
 
-  testWidgets('a long list scrolls through pages, and recovers offline', (
+  testWidgets('a long list is read three at a time, and recovers offline', (
     tester,
   ) async {
     addMany(300);
@@ -232,14 +232,15 @@ void main() {
     repo.offline = false;
     await tester.tap(find.text('Try again'));
     await settle(tester);
-    // Only what fits is built, not all 306 rows.
-    expect(find.textContaining('SHP-').evaluate().length, lessThan(20));
+    expect(find.textContaining('SHP-'), findsNWidgets(3));
+    expect(find.text('1–3 of 306'), findsOneWidget);
     final oldest = store.shipments.last.createdAt;
-    for (var i = 0; i < 60; i++) {
-      await tester.drag(find.byType(ListView).last, const Offset(0, -2500));
+    for (var i = 0; i < 101; i++) {
+      await tester.tap(find.text('See next'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
     }
+    expect(find.text('304–306 of 306'), findsOneWidget);
     final last = await repo.listShipments(limit: 1000);
     expect(last.items.last.createdAt, oldest);
     expect(find.textContaining(last.items.last.displayCode), findsOneWidget);

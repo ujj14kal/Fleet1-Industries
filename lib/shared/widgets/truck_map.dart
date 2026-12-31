@@ -17,6 +17,7 @@ import '../../core/repositories/industry_repository.dart';
 import '../../design/design.dart';
 import '../constants/cities.dart';
 import 'map_look.dart';
+import '../../core/errors/error_report.dart';
 
 /// The trip on Google Maps: pickup, delivery, the truck's latest GPS position,
 /// the road it has really driven and the road still ahead. Fills the space it is given.
@@ -29,11 +30,16 @@ class TruckMap extends StatefulWidget {
   /// Parts of the map that other widgets cover. The trip and Google's logo stay
   /// clear of them.
   final EdgeInsets covered;
+
+  /// Google's driving time from the truck to its next stop, in minutes, each
+  /// time it changes. Null while it is not known.
+  final ValueChanged<int?>? onDriving;
   const TruckMap({
     super.key,
     required this.shipment,
     required this.truck,
     this.covered = EdgeInsets.zero,
+    this.onDriving,
   });
 
   @override
@@ -46,8 +52,8 @@ enum _View { truck, trip, free }
 
 class _TruckMapState extends State<TruckMap>
     with SingleTickerProviderStateMixin {
-  /// The road of a shipment does not change, so each is asked for once while
-  /// the app is open. Google charges per request.
+  /// The road between two addresses does not change, so each is asked for once
+  /// while the app is open. Google charges per request.
   static final _routes = <String, RoadRoute>{};
 
   /// The truck's own roads, to the pickup and after it. Also kept, so opening
@@ -58,7 +64,17 @@ class _TruckMapState extends State<TruckMap>
   /// How near the map is when it follows the truck.
   static const _streets = 15.0;
 
-  late RoadRoute? _route = _routes[widget.shipment.id];
+  /// With the addresses: a changed booking takes another road.
+  String get _trip {
+    final s = widget.shipment;
+    return [
+      s.id,
+      s.pickupPlaceId ?? s.pickupAddress,
+      s.receiverPlaceId ?? s.receiverAddress,
+    ].join('|');
+  }
+
+  late RoadRoute? _route = _routes[_trip];
   late TripRoad _road = _findRoad();
   g.GoogleMapController? _map;
   MapPins? _pins;
@@ -128,7 +144,7 @@ class _TruckMapState extends State<TruckMap>
 
   TripRoad _findRoad() {
     final s = widget.shipment;
-    return _roads[(s.id, s.isComing)] ??= TripRoad(toPickup: s.isComing)
+    return _roads[(_trip, s.isComing)] ??= TripRoad(toPickup: s.isComing)
       ..planned = _route;
   }
 
@@ -137,6 +153,19 @@ class _TruckMapState extends State<TruckMap>
     final points = _road.now?.points ?? const <LatLng>[];
     if (!identical(points, _motion.road)) _motion.road = points;
     _lines = _draw();
+    _tellDriving();
+  }
+
+  int? _told;
+
+  /// After the frame, because a report comes while the page is being built.
+  void _tellDriving() {
+    final minutes = widget.truck == null ? null : _road.drivingLeft;
+    if (minutes == _told) return;
+    _told = minutes;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onDriving?.call(_told);
+    });
   }
 
   Future<void> _loadTaken(TripRoad road) async {
@@ -144,7 +173,8 @@ class _TruckMapState extends State<TruckMap>
       final taken = await industryRepository.roadTaken(widget.shipment.id);
       road.taken = taken;
       if (mounted) setState(_useRoad);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'road_taken');
       // Only the grey line is missing.
     }
   }
@@ -164,7 +194,8 @@ class _TruckMapState extends State<TruckMap>
       if (own.points.length < 2) return;
       road.own = own;
       if (mounted) setState(_useRoad);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'road_route');
       // The planned road stays. The next reports ask again, minutes later.
     }
   }
@@ -203,9 +234,10 @@ class _TruckMapState extends State<TruckMap>
 
   Future<void> _loadRoute() async {
     try {
+      final trip = _trip;
       final route = await industryRepository.roadRoute(widget.shipment.id);
       if (route.points.length < 2) return;
-      _routes[widget.shipment.id] = route;
+      _routes[trip] = route;
       if (!mounted) return;
       setState(() {
         _route = _road.planned = route;
@@ -214,7 +246,8 @@ class _TruckMapState extends State<TruckMap>
       });
       _askRoad();
       if (_view != _View.free) _aim();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'road_route');
       // The pins and the truck are still useful without the road.
       if (!mounted) return;
       setState(() => _noRoute = true);

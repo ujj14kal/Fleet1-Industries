@@ -8,11 +8,14 @@ import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
 import '../../../design/design.dart';
 import '../../../shared/constants/net_banking.dart';
+import '../../../shared/paging/pages.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
+import '../../../shared/widgets/list_tools.dart' show matchesSearch;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// How to pay one or more bills by bank transfer. The app never sees the
 /// customer's bank login and cannot mark a bill as paid.
@@ -83,8 +86,16 @@ class _MPayScreenState extends State<MPayScreen>
       F1Panel(
         padding: EdgeInsets.zero,
         zones: [
-          for (final b in p.bills)
-            F1Fact(b.number, b.left == 0 ? 'Paid' : formatRupees(b.left)),
+          Pages(
+            items: p.bills,
+            padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+            builder: (bills) => Column(
+              children: [
+                for (final b in bills)
+                  F1Fact(b.number, b.left == 0 ? 'Paid' : formatRupees(b.left)),
+              ],
+            ),
+          ),
           if (p.bills.length > 1)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -104,7 +115,18 @@ class _MPayScreenState extends State<MPayScreen>
             ),
         ],
       ),
-      for (final c in p.claims) ...[gap, _ClaimNotice(c)],
+      if (p.claims.isNotEmpty) ...[
+        gap,
+        Pages(
+          items: p.claims,
+          size: kBookings,
+          builder: (claims) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [for (final c in claims) _ClaimNotice(c)],
+          ),
+        ),
+      ],
       const SizedBox(height: 10),
       if (p.amount == 0)
         const F1Notice(title: 'Nothing left to pay here.', icon: F1Icons.check)
@@ -183,31 +205,45 @@ class _MPayScreenState extends State<MPayScreen>
   }
 
   Future<void> _chooseBank() async {
+    var words = '';
     final address = await showF1Sheet<String>(
       context,
       title: 'Open your bank',
-      builder: (sheet) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          const F1Notice(
-            title: 'Opens the website of the bank in your browser',
-            body:
-                'Bank not here, or a separate login for companies? Open it as '
-                'you always do.',
-          ),
-          F1Panel(
-            padding: EdgeInsets.zero,
-            zones: [
-              for (final (name, address) in kNetBanking)
-                F1Row(
-                  title: name,
-                  sub: Uri.parse(address).host,
-                  onTap: () => Navigator.pop(sheet, address),
-                ),
-            ],
-          ),
-        ],
+      builder: (sheet) => StatefulBuilder(
+        builder: (_, redraw) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            const F1Notice(
+              title: 'Opens the website of the bank in your browser',
+              body:
+                  'Bank not here, or a separate login for companies? Open it as '
+                  'you always do.',
+            ),
+            F1Search(
+              placeholder: 'Name of the bank',
+              onChanged: (text) => redraw(() => words = text.trim()),
+            ),
+            Pages(
+              items: [
+                for (final bank in kNetBanking)
+                  if (matchesSearch(words, [bank.$1])) bank,
+              ],
+              of: words,
+              builder: (banks) => F1Panel(
+                padding: EdgeInsets.zero,
+                zones: [
+                  for (final (name, address) in banks)
+                    F1Row(
+                      title: name,
+                      sub: Uri.parse(address).host,
+                      onTap: () => Navigator.pop(sheet, address),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
     if (address == null) return;
@@ -217,7 +253,8 @@ class _MPayScreenState extends State<MPayScreen>
         Uri.parse(address),
         mode: LaunchMode.externalApplication,
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'open_payment_qr');
       // Falls through to the message below.
     }
     if (!opened && mounted) {

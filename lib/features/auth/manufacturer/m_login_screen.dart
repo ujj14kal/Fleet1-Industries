@@ -162,7 +162,8 @@ class _MLoginScreenState extends State<MLoginScreen> {
         alignment: Alignment.centerRight,
         child: F1Link(
           'First login or forgot password?',
-          onTap: () => context.push('/forgot-password'),
+          onTap: () =>
+              context.push('/forgot-password', extra: _email.text.trim()),
         ),
       ),
       if (_error != null) ...[

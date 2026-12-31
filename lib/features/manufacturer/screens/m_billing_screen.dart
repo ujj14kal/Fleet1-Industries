@@ -10,6 +10,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MBillingScreen extends StatefulWidget {
   const MBillingScreen({super.key});
@@ -31,12 +32,16 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
   late final _payments = PagedController<Payment>(
     (after) => industryRepository.listPayments(
       search: _paymentSearch.text,
+      days: _days,
       after: after,
     ),
   );
   final _invoiceSearch = TextEditingController();
   final _paymentSearch = TextEditingController();
   InvoiceFilter _filter = InvoiceFilter.all;
+
+  /// Payments of the last so many days, or all of them.
+  int? _days;
   DashboardSummary? _summary;
   CompanyQuotation? _quotation;
   int _tab = 0;
@@ -71,7 +76,8 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
     try {
       final quotation = await industryRepository.getQuotation();
       if (mounted) setState(() => _quotation = quotation);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'get_company_quotation');
       // Its own page shows the error. The bills do not need it.
     }
   }
@@ -80,7 +86,8 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
     try {
       final summary = await industryRepository.dashboardSummary();
       if (mounted) setState(() => _summary = summary);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'invoice_totals');
       // The lists below show the error and the retry button.
     }
   }
@@ -252,9 +259,24 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
             _payments.refresh(clear: true);
           },
         ),
+        F1Chips<int?>(
+          onNavy: false,
+          padding: EdgeInsets.zero,
+          chips: const [
+            (value: null, label: 'All', count: null),
+            (value: 30, label: 'Last 30 days', count: null),
+            (value: 90, label: 'Last 90 days', count: null),
+          ],
+          selected: _days,
+          onSelected: (days) {
+            if (days == _days) return;
+            setState(() => _days = days);
+            _payments.refresh(clear: true);
+          },
+        ),
       ],
     ),
-    empty: _paymentSearch.text.trim().isEmpty
+    empty: _paymentSearch.text.trim().isEmpty && _days == null
         ? const F1Empty(
             icon: F1Icons.time,
             title: 'No payments yet',

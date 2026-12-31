@@ -5,6 +5,7 @@ import '../../core/repositories/industry_repository.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/session_service.dart';
 import '../auth/opening/opening.dart';
+import '../../core/errors/error_report.dart';
 
 /// Shown while the app finds out whether someone is signed in.
 class SplashScreen extends StatefulWidget {
@@ -46,8 +47,8 @@ class _SplashScreenState extends State<SplashScreen> {
           return;
         }
       }
-    } catch (e) {
-      debugPrint('Splash navigation error: $e');
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'start');
       // Signed in but offline: open the home page, which offers a retry.
       if (e is! RepositoryException &&
           await SessionService.getSavedRole() == 'manufacturer') {

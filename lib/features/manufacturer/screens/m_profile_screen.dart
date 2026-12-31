@@ -8,7 +8,9 @@ import '../../../core/services/auth_service.dart';
 import '../../../design/design.dart';
 import '../../../shared/widgets/support_email.dart';
 import '../account/account_parts.dart';
+import 'm_check_company_screen.dart';
 import 'm_edit_profile_screen.dart';
+import '../../../core/errors/error_report.dart';
 
 class MProfileTab extends StatefulWidget {
   const MProfileTab({super.key});
@@ -52,7 +54,9 @@ class _MProfileTabState extends State<MProfileTab> {
     try {
       final used = await industryRepository.orderApi.used();
       if (mounted) setState(() => _usesApi = used);
-    } catch (_) {}
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'api_used');
+    }
   }
 
   Future<void> _edit() async {
@@ -145,19 +149,7 @@ class _MProfileTabState extends State<MProfileTab> {
           link: p.isOwner ? 'Edit' : null,
           onLink: p.isOwner ? _edit : null,
         ),
-        facts([
-          ('Company', p.companyName),
-          ('Billing address', p.company.address),
-          ('City', p.company.city),
-          ('State', p.company.state),
-          ('PIN code', p.company.pincode),
-          (
-            'GSTIN',
-            p.company.gstRegistered == false
-                ? 'Not registered'
-                : p.company.gstin,
-          ),
-        ]),
+        CompanyOnBills(p),
         const SizedBox(height: 18),
         F1Panel(
           padding: EdgeInsets.zero,
@@ -196,9 +188,15 @@ class _MProfileTabState extends State<MProfileTab> {
           padding: EdgeInsets.zero,
           zones: [
             _open(
+              F1Icons.alert,
+              'Report an issue',
+              'Tell FLEET1 what is wrong',
+              () => context.push('/m/support/new'),
+            ),
+            _open(
               F1Icons.settings,
               'Help and support',
-              'Ask FLEET1, and read the answers',
+              'Your issues, and the answers from FLEET1',
               () => context.push('/m/support'),
             ),
             if (_usesApi)

@@ -10,6 +10,7 @@ import '../../../shared/paging/paged_list.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import 'm_shipment_parts.dart';
 import 'm_transporters_screen.dart';
+import '../../../core/errors/error_report.dart';
 
 /// The company's orders with one transporter: 500 or more, so they are searched
 /// and loaded in parts.
@@ -39,6 +40,7 @@ class _MTransporterOrdersScreenState extends State<MTransporterOrdersScreen>
       search: _search,
       after: after,
     ),
+    size: kBookings,
   );
 
   @override
@@ -71,7 +73,9 @@ class _MTransporterOrdersScreenState extends State<MTransporterOrdersScreen>
             .where((t) => t.id == widget.transporterId)
             .firstOrNull,
       );
-    } catch (_) {}
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'transporter_counts');
+    }
   }
 
   void _reload() {
@@ -139,6 +143,11 @@ class _MTransporterOrdersScreenState extends State<MTransporterOrdersScreen>
               child: PagedListView(
                 controller: _list,
                 scroll: _scroll,
+                total: _search.isNotEmpty
+                    ? null
+                    : _state == null
+                    ? t?.total
+                    : t?.counts[_state],
                 emptyText: _search.isEmpty && _state == null
                     ? 'This transporter has none of your orders now.'
                     : 'Nothing matches. Try another filter or search.',
