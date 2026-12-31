@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../config/firebase_start.dart';
 import '../config/login_config.dart';
+import '../phone/phone_settings.dart';
 
 typedef PhoneNews = ({String title, String body, String? route});
 
@@ -11,8 +12,13 @@ typedef PhoneNews = ({String title, String body, String? route});
 abstract interface class PhoneMessages {
   Future<void> ready();
 
-  /// The address of this app on this phone. Asks the person first, on phones
-  /// that want that. Null when they said no.
+  /// Whether the person allows notifications.
+  Future<bool> allowed();
+
+  /// The phone's own question, on phones that have one.
+  Future<void> ask();
+
+  /// The address of this app on this phone.
   Future<String?> token();
   Stream<String> get newTokens;
   Future<void> dropToken();
@@ -35,11 +41,13 @@ class FirebaseMessages implements PhoneMessages {
   Future<void> ready() => startFirebase();
 
   @override
-  Future<String?> token() async {
-    final asked = await FirebaseMessaging.instance.requestPermission();
-    if (asked.authorizationStatus == AuthorizationStatus.denied) return null;
-    return FirebaseMessaging.instance.getToken();
-  }
+  Future<bool> allowed() => PhoneSettings.allowed(PhoneSetting.notifications);
+
+  @override
+  Future<void> ask() => FirebaseMessaging.instance.requestPermission();
+
+  @override
+  Future<String?> token() => FirebaseMessaging.instance.getToken();
 
   @override
   Stream<String> get newTokens => FirebaseMessaging.instance.onTokenRefresh;
