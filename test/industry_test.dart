@@ -117,11 +117,11 @@ void main() {
     test('an overweight refusal names the load, the excess and the rule', () {
       Map<String, dynamic> truck(String id) =>
           kTruckCatalogue.firstWhere((t) => t['id'] == id);
-      expect(overweightReason(truck('container_32ft'), 20000), isNull);
+      expect(overweightReason(truck('container_32ft'), 18500), isNull);
       expect(
-        overweightReason(truck('container_32ft'), 20000.5),
+        overweightReason(truck('container_32ft'), 18500.5),
         allOf(
-          contains('20,001 kg'),
+          contains('18,501 kg'),
           contains('1 kg over'),
           contains('3-axle truck may weigh at most 28,000 kg'),
         ),
@@ -319,13 +319,13 @@ void main() {
     await typeRoute(tester);
     await type(tester, 'Goods', 'Test goods');
     await type(tester, 'Units', '3');
-    await type(tester, 'Total weight', '9000.5');
+    await type(tester, 'Total weight', '8400.5');
     await type(tester, 'Value of the goods', '60000');
     await tap(tester, find.text('Next'));
     await tap(tester, find.text('Full truck'));
-    // 10,000 kg truck, and the 9,000 kg truck that is half a kilogram too small.
+    // 10,800 kg truck, and the 8,400 kg truck that is half a kilogram too small.
     expect(find.text('Under limit'), findsWidgets);
-    expect(find.text('999 kg spare'), findsWidgets);
+    expect(find.text('2,399 kg spare'), findsWidgets);
     expect(find.text('Over limit'), findsWidgets);
     expect(find.text('1 kg over'), findsWidgets);
     expect(find.textContaining('Red trucks are too small'), findsOneWidget);
@@ -340,7 +340,7 @@ void main() {
     expect(find.text('See the official government rule'), findsOneWidget);
     await tap(tester, find.text('Choose another truck'));
     expect(chosen(), 0);
-    await tap(tester, find.text('999 kg spare').first);
+    await tap(tester, find.text('2,399 kg spare').first);
     expect(chosen(), 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
