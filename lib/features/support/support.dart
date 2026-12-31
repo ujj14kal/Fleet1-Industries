@@ -153,10 +153,13 @@ const kSupportPage = 20;
 /// Every write takes a `key`. Sending again with the same key does it once.
 abstract interface class SupportDesk {
   /// The person's own issues, newest first, continuing after [after]. With
-  /// [shipmentId] only those about one booking.
+  /// [shipmentId] only those about one booking. [search] finds the number, the
+  /// booking and the words of the conversation.
   Future<List<SupportRequest>> list({
     SupportRequest? after,
     String? shipmentId,
+    SupportStatus? status,
+    String search = '',
   });
   Future<SupportRequest> get(String id);
   Future<SupportRequest> open(
@@ -182,6 +185,8 @@ class ServerSupport implements SupportDesk {
   Future<List<SupportRequest>> list({
     SupportRequest? after,
     String? shipmentId,
+    SupportStatus? status,
+    String search = '',
   }) async => [
     for (final row
         in await _rpc('list_support_requests', {
@@ -189,6 +194,8 @@ class ServerSupport implements SupportDesk {
               'p_before_id': after?.id,
               'p_limit': kSupportPage,
               'p_shipment_id': ?shipmentId,
+              'p_status': ?status?.name,
+              if (search.isNotEmpty) 'p_search': search,
             })
             as List)
       _read(row),
@@ -295,11 +302,20 @@ class SampleSupport implements SupportDesk {
   Future<List<SupportRequest>> list({
     SupportRequest? after,
     String? shipmentId,
+    SupportStatus? status,
+    String search = '',
   }) async {
     await reach?.call();
     final all = [
       for (final r in _all.values)
-        if (shipmentId == null || r.shipmentId == shipmentId) r,
+        if ((shipmentId == null || r.shipmentId == shipmentId) &&
+            (status == null || r.status == status) &&
+            [
+              r.code,
+              r.shipmentCode ?? '',
+              for (final m in r.messages) m.body,
+            ].any((t) => t.toLowerCase().contains(search.toLowerCase())))
+          r,
     ]..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
     final from = after == null ? 0 : all.indexWhere((r) => r.id == after.id);
     return all.skip(after == null ? 0 : from + 1).take(kSupportPage).toList();

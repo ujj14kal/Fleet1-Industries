@@ -227,6 +227,37 @@ void main() {
     expect(find.text('Please update.'), findsOneWidget);
   });
 
+  testWidgets('more than five: search and states appear', (tester) async {
+    await show(tester, '/x/profile', size: const Size(360, 3000));
+    for (var i = 1; i <= 5; i++) {
+      await desk.open(SupportTopic.other, 'Question $i', key: 'k$i');
+    }
+    router.go('/x/support');
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Search'), findsNothing);
+    final r = await desk.open(SupportTopic.app, 'A zebra', key: 'k6');
+    desk.answer(r.id, 'Which giraffe?');
+    fresh.value++;
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'ZEBRA');
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    expect(find.text('Which giraffe?'), findsOneWidget);
+    expect(find.textContaining('Question'), findsNothing);
+    await press(tester, find.text('Solved'));
+    expect(find.text('Nothing matches'), findsOneWidget);
+    await press(tester, find.text('Show all'));
+    expect(find.textContaining('Question'), findsNWidgets(5));
+    offline = true;
+    await press(tester, find.text('Waiting'));
+    expect(find.text('This did not load'), findsOneWidget);
+    offline = false;
+    await press(tester, find.text('Try again'));
+    expect(find.textContaining('Question'), findsNWidgets(5));
+    expect(find.text('Which giraffe?'), findsNothing);
+  });
+
   testWidgets('a long list comes in pages', (tester) async {
     await show(tester, '/x/profile', size: const Size(360, 6000));
     for (var i = 0; i < 25; i++) {
@@ -311,6 +342,10 @@ void main() {
     expect(calls.last.$2!['p_topic'], 'late_delivery');
     await server.list(shipmentId: 's');
     expect(calls.last.$2!['p_shipment_id'], 's');
+    expect(calls.last.$2!.containsKey('p_search'), isFalse);
+    await server.list(status: SupportStatus.solved, search: 'gate');
+    expect(calls.last.$2, containsPair('p_status', 'solved'));
+    expect(calls.last.$2, containsPair('p_search', 'gate'));
     await server.send('r1', 'More', key: 'k2');
     expect(calls.last.$2, {
       'p_request_id': 'r1',
@@ -350,7 +385,14 @@ class _LostAnswer extends SampleSupport {
   Future<List<SupportRequest>> list({
     SupportRequest? after,
     String? shipmentId,
-  }) => real.list(after: after, shipmentId: shipmentId);
+    SupportStatus? status,
+    String search = '',
+  }) => real.list(
+    after: after,
+    shipmentId: shipmentId,
+    status: status,
+    search: search,
+  );
 
   @override
   Future<SupportRequest> get(String id) => real.get(id);

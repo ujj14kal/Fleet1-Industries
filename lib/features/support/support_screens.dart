@@ -140,6 +140,21 @@ class SupportScreen extends StatefulWidget {
 }
 
 class _SupportScreenState extends State<SupportScreen> {
+  /// A short list needs no search.
+  static const _few = 5;
+  static const _states = <(SupportStatus?, String)>[
+    (null, 'All'),
+    (SupportStatus.open, 'Waiting'),
+    (SupportStatus.answered, 'Answered'),
+    (SupportStatus.solved, 'Solved'),
+  ];
+  final _text = TextEditingController();
+  Timer? _typing;
+  SupportStatus? _state;
+  String _search = '';
+
+  /// Once shown, search and states stay, also when few or none match.
+  bool _many = false;
   List<SupportRequest>? _rows;
   Object? _error;
   bool _more = false, _loadingMore = false, _onTop = true;
@@ -164,16 +179,44 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   void dispose() {
     widget.kit.fresh.removeListener(_load);
+    _typing?.cancel();
+    _text.dispose();
     super.dispose();
+  }
+
+  bool get _filtered => _state != null || _search.isNotEmpty;
+
+  void _typed(String text) {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 350), () {
+      if (text.trim() != _search) _filter(_state, text.trim());
+    });
+  }
+
+  void _filter(SupportStatus? state, String search) {
+    _typing?.cancel();
+    setState(() {
+      _state = state;
+      _search = search;
+      _rows = null;
+      _error = null;
+    });
+    _load();
+  }
+
+  void _showAll() {
+    _text.clear();
+    _filter(null, '');
   }
 
   Future<void> _load() async {
     final run = ++_run;
     try {
-      final rows = await widget.kit.desk.list();
+      final rows = await widget.kit.desk.list(status: _state, search: _search);
       if (!mounted || run != _run) return;
       setState(() {
         _rows = rows;
+        _many = _many || (!_filtered && rows.length > _few);
         _more = rows.length >= kSupportPage;
         _loadingMore = false;
         _error = null;
@@ -187,7 +230,11 @@ class _SupportScreenState extends State<SupportScreen> {
     final run = _run;
     setState(() => _loadingMore = true);
     try {
-      final page = await widget.kit.desk.list(after: _rows!.last);
+      final page = await widget.kit.desk.list(
+        after: _rows!.last,
+        status: _state,
+        search: _search,
+      );
       if (!mounted || run != _run) return;
       setState(() {
         _rows = [..._rows!, ...page];
@@ -213,7 +260,7 @@ class _SupportScreenState extends State<SupportScreen> {
               : context.go('${widget.kit.home}/profile'),
         ),
         Expanded(
-          child: _rows == null && _error != null
+          child: _rows == null && _error != null && !_many
               ? F1LoadFailed(
                   title: 'This did not load',
                   body: widget.kit.errorText(_error!),
@@ -247,10 +294,47 @@ class _SupportScreenState extends State<SupportScreen> {
       const SizedBox(height: 16),
       F1Button.go('Report an issue', onPressed: () => _open('new')),
       const SizedBox(height: 16),
-      if (rows == null)
+      if (_many) ...[
+        F1Search(
+          placeholder: 'Number or words',
+          controller: _text,
+          onChanged: _typed,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (state, label) in _states)
+              F1ChoicePill(
+                label: label,
+                selected: state == _state,
+                onTap: () => _filter(state, _text.text.trim()),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+      if (rows == null && _error != null)
+        F1Empty(
+          icon: F1Icons.offline,
+          title: 'This did not load',
+          body: widget.kit.errorText(_error!),
+          action: 'Try again',
+          onAction: () => _filter(_state, _search),
+        )
+      else if (rows == null)
         Semantics(
           label: 'Loading',
           child: const F1Panel(zones: [F1Skeleton(), F1Skeleton()]),
+        )
+      else if (rows.isEmpty && _filtered)
+        F1Empty(
+          icon: F1Icons.search,
+          title: 'Nothing matches',
+          body: 'Try another number, word or state.',
+          action: 'Show all',
+          onAction: _showAll,
         )
       else if (rows.isEmpty)
         const F1Empty(
@@ -341,7 +425,9 @@ class ReportedIssues extends StatefulWidget {
 }
 
 class _ReportedIssuesState extends State<ReportedIssues> {
+  static const _step = 3;
   List<SupportRequest> _rows = const [];
+  int _shown = _step;
   bool _onTop = true;
 
   @override
@@ -385,13 +471,22 @@ class _ReportedIssuesState extends State<ReportedIssues> {
             F1Panel(
               padding: EdgeInsets.zero,
               zones: [
-                for (final r in _rows)
+                for (final r in _rows.take(_shown))
                   _IssueRow(
                     r,
                     onTap: () => context.push('${widget.home}/support/${r.id}'),
                   ),
               ],
             ),
+            if (_rows.length > _shown)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: F1Button(
+                  'Show more',
+                  kind: F1ButtonKind.soft,
+                  onPressed: () => setState(() => _shown += _step),
+                ),
+              ),
           ],
         );
 }
