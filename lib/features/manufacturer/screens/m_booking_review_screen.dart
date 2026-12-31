@@ -7,6 +7,7 @@ import '../../../design/design.dart';
 import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/widgets/industry_widgets.dart';
 import 'm_edit_profile_screen.dart';
+import '../../../core/errors/error_report.dart';
 
 /// Shows what will be booked. Nothing is booked until the user confirms here.
 /// FLEET1 adds the price later, on the bill.
@@ -63,7 +64,8 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
       } else {
         message = e.message;
       }
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'create_booking');
       message =
           'We could not confirm your booking. Please try again: it will not '
           'be booked twice.';
@@ -82,7 +84,8 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
   Future<bool> _completeProfile() async {
     try {
       await AuthService.refreshCompany();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'refresh_company');
       // The form opens with what is known.
     }
     final me = AuthService.profile.value;

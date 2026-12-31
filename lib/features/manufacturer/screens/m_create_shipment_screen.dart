@@ -19,6 +19,7 @@ import '../../../shared/widgets/weight_rule_link.dart';
 import 'create_shipment/create_pieces.dart';
 import '../account/account_parts.dart' show confirmSheet;
 import 'm_booking_review_screen.dart';
+import '../../../core/errors/error_report.dart';
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
 const kMaxPackages = 1000;
@@ -476,7 +477,8 @@ class _MCreateTabState extends State<MCreateTab> {
               l.phone == location.phone,
         );
         if (!known) await industryRepository.saveLocation(location);
-      } catch (_) {
+      } catch (e, s) {
+        noteError(e, stack: s, what: 'save_location');
         // The booking is made; only the shortcut for next time is missing.
         if (root.mounted) {
           showF1Toast(

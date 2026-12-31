@@ -25,6 +25,7 @@ import '../models/shipment_model.dart';
 import '../repositories/industry_repository.dart';
 import '../repositories/request_key.dart';
 import '../services/auth_service.dart';
+import '../errors/error_report.dart';
 
 final rootKey = GlobalKey<NavigatorState>();
 
@@ -39,6 +40,15 @@ SupportKit get _supportKit => SupportKit(
 final appRouter = GoRouter(
   navigatorKey: rootKey,
   initialLocation: '/splash',
+  // An address that is no page, for example from an old notification.
+  onException: (_, state, router) {
+    noteError(
+      state.error ?? StateError('No page'),
+      what: 'open_page',
+      code: 'NO_PAGE',
+    );
+    router.go('/splash');
+  },
   routes: [
     GoRoute(
       path: '/splash',
@@ -184,3 +194,10 @@ final appRouter = GoRouter(
     ),
   ],
 );
+
+/// The page that is open, for error reports: `/m/shipments/:id`, without ids.
+String openPage() {
+  final list = appRouter.routerDelegate.currentConfiguration;
+  final top = list.lastOrNull;
+  return top is ImperativeRouteMatch ? top.matches.fullPath : list.fullPath;
+}

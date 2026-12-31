@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../errors/error_report.dart';
 
 /// Keeps the login in the protected storage of the phone (Android Keystore,
 /// iPhone Keychain) and not in a plain file. A login that an older version left
@@ -29,8 +30,9 @@ class SecureLogin extends LocalStorage {
     }
     try {
       _login = await _safe.read(key: key);
-    } catch (_) {
+    } catch (e, s) {
       // Unreadable, for example after a repair of the phone: sign in again.
+      noteError(e, stack: s, what: 'read_login');
       await _forget();
     }
   }
@@ -42,7 +44,8 @@ class SecureLogin extends LocalStorage {
     try {
       await _safe.write(key: key, value: login);
       await plain.remove(key);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'keep_login');
       await plain.setString(key, login);
     }
   }
@@ -50,8 +53,9 @@ class SecureLogin extends LocalStorage {
   Future<void> _forget() async {
     try {
       await _safe.delete(key: key);
-    } catch (_) {
+    } catch (e, s) {
       // Nothing can be read from it either.
+      noteError(e, stack: s, what: 'forget_login');
     }
   }
 

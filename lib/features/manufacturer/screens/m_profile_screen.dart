@@ -9,6 +9,7 @@ import '../../../design/design.dart';
 import '../../../shared/widgets/support_email.dart';
 import '../account/account_parts.dart';
 import 'm_edit_profile_screen.dart';
+import '../../../core/errors/error_report.dart';
 
 class MProfileTab extends StatefulWidget {
   const MProfileTab({super.key});
@@ -52,7 +53,9 @@ class _MProfileTabState extends State<MProfileTab> {
     try {
       final used = await industryRepository.orderApi.used();
       if (mounted) setState(() => _usesApi = used);
-    } catch (_) {}
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'api_used');
+    }
   }
 
   Future<void> _edit() async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/repositories/industry_repository.dart';
 import '../../design/design.dart';
+import '../../core/errors/error_report.dart';
 
 class LoadError extends StatelessWidget {
   final Object error;
@@ -48,7 +49,8 @@ mixin AsyncLoad<W extends StatefulWidget> on State<W> {
         loading = false;
         error = null;
       });
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (!mounted || run != _run) return;
       // Keep showing what is already there if only a refresh failed.
       setState(() {

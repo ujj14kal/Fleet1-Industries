@@ -12,6 +12,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MInvoiceScreen extends StatefulWidget {
   final String invoiceId;
@@ -60,7 +61,8 @@ class _MInvoiceScreenState extends State<MInvoiceScreen>
               : await industryRepository.paymentDetails([_invoice!.id]),
         ),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'invoice_pdf');
       if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
   }

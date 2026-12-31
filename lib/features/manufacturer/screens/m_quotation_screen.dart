@@ -12,6 +12,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// The company's quotation from FLEET1: the PDF, and its agreed prices if any.
 class MQuotationScreen extends StatefulWidget {
@@ -50,7 +51,8 @@ class _MQuotationScreenState extends State<MQuotationScreen>
           builder: (_) => _PdfPage(bytes, q.number ?? 'Quotation'),
         ),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'quotation_pdf');
       if (mounted) showF1Toast(context, 'Could not open the PDF. Try again.');
     } finally {
       if (mounted) setState(() => _opening = false);
@@ -188,11 +190,14 @@ class _PdfPage extends StatelessWidget {
             build: (_) => bytes,
             useActions: false,
             loadingWidget: const LoadingCards(heights: [420]),
-            onError: (_, _) => const F1Empty(
-              icon: F1Icons.alert,
-              title: 'The PDF cannot be shown here',
-              body: 'Use Share or save to open it in another app.',
-            ),
+            onError: (_, e) {
+              noteError(e, what: 'quotation_pdf');
+              return const F1Empty(
+                icon: F1Icons.alert,
+                title: 'The PDF cannot be shown here',
+                body: 'Use Share or save to open it in another app.',
+              );
+            },
           ),
         ),
         F1ActionBar(

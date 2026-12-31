@@ -10,6 +10,7 @@ import '../../../shared/paging/paged_list.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import 'm_shipment_parts.dart';
 import 'm_transporters_screen.dart';
+import '../../../core/errors/error_report.dart';
 
 /// The company's orders with one transporter: 500 or more, so they are searched
 /// and loaded in parts.
@@ -71,7 +72,9 @@ class _MTransporterOrdersScreenState extends State<MTransporterOrdersScreen>
             .where((t) => t.id == widget.transporterId)
             .firstOrNull,
       );
-    } catch (_) {}
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'transporter_counts');
+    }
   }
 
   void _reload() {

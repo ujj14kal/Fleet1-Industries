@@ -17,6 +17,7 @@ import '../../core/repositories/industry_repository.dart';
 import '../../design/design.dart';
 import '../constants/cities.dart';
 import 'map_look.dart';
+import '../../core/errors/error_report.dart';
 
 /// The trip on Google Maps: pickup, delivery, the truck's latest GPS position,
 /// the road it has really driven and the road still ahead. Fills the space it is given.
@@ -144,7 +145,8 @@ class _TruckMapState extends State<TruckMap>
       final taken = await industryRepository.roadTaken(widget.shipment.id);
       road.taken = taken;
       if (mounted) setState(_useRoad);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'road_taken');
       // Only the grey line is missing.
     }
   }
@@ -164,7 +166,8 @@ class _TruckMapState extends State<TruckMap>
       if (own.points.length < 2) return;
       road.own = own;
       if (mounted) setState(_useRoad);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'road_route');
       // The planned road stays. The next reports ask again, minutes later.
     }
   }
@@ -214,7 +217,8 @@ class _TruckMapState extends State<TruckMap>
       });
       _askRoad();
       if (_view != _View.free) _aim();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'road_route');
       // The pins and the truck are still useful without the road.
       if (!mounted) return;
       setState(() => _noRoute = true);

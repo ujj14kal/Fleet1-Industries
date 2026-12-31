@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../design/design.dart';
 import '../constants/weight_limits.dart';
+import '../../core/errors/error_report.dart';
 
 /// Opens the government document the weight limits come from.
 class WeightRuleLink extends StatelessWidget {
@@ -15,7 +16,8 @@ class WeightRuleLink extends StatelessWidget {
         kWeightRuleSource,
         mode: LaunchMode.externalApplication,
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'open_browser');
       // Falls through to the message below.
     }
     if (!opened && context.mounted) {

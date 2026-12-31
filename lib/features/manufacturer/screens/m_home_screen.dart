@@ -17,6 +17,7 @@ import '../../../shared/widgets/industry_widgets.dart' show formatRupees;
 import 'home/city_picker.dart';
 import 'm_edit_profile_screen.dart';
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MHomeTab extends StatefulWidget {
   const MHomeTab({super.key});
@@ -93,7 +94,8 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
         _recent = recent.items;
         _error = null;
       });
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (!mounted || run != _run) return;
       // Keep the last figures on screen if only a refresh failed.
       if (_summary == null) setState(() => _error = e);
@@ -103,7 +105,8 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
   Future<void> _checkCompany(int run) async {
     try {
       await AuthService.refreshCompany();
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'refresh_company');
       return; // The banner stays, and is asked for again next time.
     }
     if (mounted && run == _run) {

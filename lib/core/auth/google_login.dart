@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../config/login_config.dart';
@@ -13,6 +14,7 @@ typedef GoogleProof = ({String idToken, String nonce});
 /// Lets the person choose a Google account. Null when they closed the list.
 Future<GoogleProof?> chooseGoogleAccount() async {
   final google = GoogleSignIn.instance;
+  Object cause = StateError('Google gave no proof of the account');
   try {
     await (_starting ??= google.initialize(
       serverClientId: LoginConfig.googleClientId,
@@ -28,9 +30,11 @@ Future<GoogleProof?> chooseGoogleAccount() async {
         e.code == GoogleSignInExceptionCode.interrupted) {
       return null;
     }
+    cause = PlatformException(code: e.code.name, message: e.description);
   }
-  throw const LoginProblem(
+  throw LoginProblem(
     'Google sign-in is not working right now. Please sign in another way.',
+    cause: cause,
   );
 }
 

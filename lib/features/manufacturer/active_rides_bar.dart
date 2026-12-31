@@ -5,6 +5,7 @@ import '../../core/models/shipment_model.dart';
 import '../../core/repositories/industry_repository.dart';
 import '../../design/design.dart';
 import '../../shared/widgets/fresh_when_seen.dart';
+import '../../core/errors/error_report.dart';
 
 /// The shipments on their way, just above the tabs. One at a time; a slide
 /// to the side shows the next one and a tap opens it.
@@ -54,7 +55,8 @@ class _ActiveRidesBarState extends State<ActiveRidesBar>
         ...page.items.where((s) => !s.isTrackable),
       ];
       more = page.next != null;
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'active_shipments');
       return; // What is shown stays. The page above says what went wrong.
     }
     if (!mounted || run != _run) return;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/repositories/industry_repository.dart';
 import '../widgets/async_load.dart';
+import '../../core/errors/error_report.dart';
 
 /// Loads a list one page at a time. Rows already shown stay on screen when a
 /// refresh fails, and a slow old reply never replaces a newer one.
@@ -43,7 +44,8 @@ class PagedController<T> extends ChangeNotifier {
       items = after == null ? page.items : [...items, ...page.items];
       _next = page.next;
       loaded = true;
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (run != _run || _disposed) return;
       error = e;
       if (after != null) _next = after;
