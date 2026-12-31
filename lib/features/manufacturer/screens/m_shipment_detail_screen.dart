@@ -18,6 +18,7 @@ import '../../../shared/widgets/industry_widgets.dart'
 import 'm_create_shipment_screen.dart';
 import 'm_shipment_cancel.dart';
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MShipmentDetailScreen extends StatefulWidget {
   final String shipmentId;
@@ -43,7 +44,10 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
     super.initState();
     _changes = industryRepository
         .shipmentChanges(widget.shipmentId)
-        .listen((_) => industryDataChanged.value++, onError: (_) {});
+        .listen(
+          (_) => industryDataChanged.value++,
+          onError: (Object e) => noteError(e, what: 'live_updates'),
+        );
     load();
   }
 
@@ -85,7 +89,8 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
   Future<DeliveryCode?> _deliveryCode(String id) async {
     try {
       return await industryRepository.getDeliveryCode(id);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'get_delivery_code');
       return null;
     }
   }
@@ -117,7 +122,8 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
         'Booking-${s.displayCode}',
         await PdfService.bookingReceipt(s, profile),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'booking_pdf');
       if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
   }

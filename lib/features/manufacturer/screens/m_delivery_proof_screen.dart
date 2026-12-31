@@ -13,6 +13,7 @@ import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDateTime, goBack;
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MDeliveryProofScreen extends StatefulWidget {
   final String shipmentId;
@@ -54,7 +55,8 @@ class _MDeliveryProofScreenState extends State<MDeliveryProofScreen>
         'Delivery-proof-${_shipment!.displayCode}',
         await PdfService.deliveryProof(_shipment!, _proof!, profile),
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'proof_pdf');
       if (mounted) showF1Toast(context, 'Could not create the PDF.');
     }
   }

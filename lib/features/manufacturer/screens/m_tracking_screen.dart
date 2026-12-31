@@ -15,6 +15,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart' show formatKg;
 import '../../../shared/widgets/truck_map.dart';
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// The live map of one shipment, with its details on a panel over it.
 class MTrackingTab extends StatefulWidget {
@@ -117,7 +118,8 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
           next.truckNumber != _selected?.truckNumber) {
         await _track(next);
       }
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (!mounted) return;
       setState(() {
         if (_active.isEmpty) _error = e;
@@ -168,7 +170,8 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
       final updates = await industryRepository.getStatusUpdates(s.id);
       // The user may have picked another shipment while this loaded.
       if (mounted && _selected?.id == s.id) setState(() => _updates = updates);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'tracking_history');
       // The map still works without the history.
     }
   }
@@ -179,7 +182,10 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
     _changes?.cancel();
     _changes = industryRepository
         .shipmentChanges(s.id)
-        .listen((_) => industryDataChanged.value++, onError: (_) {});
+        .listen(
+          (_) => industryDataChanged.value++,
+          onError: (Object e) => noteError(e, what: 'live_updates'),
+        );
   }
 
   void _watchGps(ShipmentModel s) {
@@ -197,6 +203,7 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
             }
           },
           onError: (Object e) {
+            noteError(e, what: 'get_truck_position', booking: s.id);
             if (mounted) setState(() => _gpsError = e);
           },
         );

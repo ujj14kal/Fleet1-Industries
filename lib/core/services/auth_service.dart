@@ -8,6 +8,7 @@ import '../auth/number_proof.dart';
 import '../auth/phone_login.dart';
 import '../config/app_config.dart';
 import '../data/sample_store.dart';
+import '../errors/error_report.dart';
 import '../../shared/widgets/async_load.dart' show together;
 import '../push/app_push.dart';
 import '../models/industry_models.dart' show TeamRole;
@@ -29,7 +30,7 @@ class AuthService {
       return AuthResult.failure('Enter your email and password.');
     }
     if (AppConfig.useSampleData) return _enterSample();
-    return _attempt(() async {
+    return _attempt('sign_in', () async {
       final res = await _client.auth
           .signInWithPassword(email: email, password: password)
           .timeout(kNetworkTimeout);
@@ -45,7 +46,8 @@ class AuthService {
 
   // ── With a mobile number ──────────────────────────────────
   static final _phone = PhoneLogin(
-    (body) => backendCall(
+    (body) => _ask(
+      'phone_login',
       () async => Map<String, dynamic>.from(
         (await _client.functions.invoke('phone_login', body: body)).data as Map,
       ),
@@ -60,7 +62,7 @@ class AuthService {
   static Future<String?> sendPhoneCode(String number) async {
     if (AppConfig.useSampleData) return null;
     try {
-      await _phone.send(number);
+      await noted('send_phone_code', () => _phone.send(number));
       return null;
     } catch (e) {
       return e is LoginProblem ? e.message : errorMessage(e);
@@ -69,7 +71,7 @@ class AuthService {
 
   static Future<AuthResult> signInWithPhone(String code) async {
     if (AppConfig.useSampleData) return _enterSample();
-    return _attempt(() async {
+    return _attempt('sign_in_phone', () async {
       final hash = await _phone.open(code);
       final res = await _client.auth
           .verifyOTP(type: OtpType.magiclink, tokenHash: hash)
@@ -84,7 +86,7 @@ class AuthService {
   static Future<AuthResult?> signInWithGoogle() async {
     if (AppConfig.useSampleData) return _enterSample();
     GoogleProof? google;
-    final result = await _attempt(() async {
+    final result = await _attempt('sign_in_google', () async {
       google = await chooseGoogleAccount();
       if (google == null) return AuthResult.failure('');
       final res = await _client.auth
@@ -99,11 +101,16 @@ class AuthService {
     return google == null && result.error == '' ? null : result;
   }
 
+  /// One call to the server. [what] names it for FLEET1 when it fails.
+  static Future<T> _ask<T>(String what, Future<T> Function() call) =>
+      noted(what, () => backendCall(call));
+
   static Future<AuthResult> _attempt(
+    String what,
     Future<AuthResult> Function() action,
   ) async {
     try {
-      return await action();
+      return await noted(what, action);
     } on AuthRetryableFetchException {
       return AuthResult.failure(errorMessage(TimeoutException(null)));
     } on AuthException catch (e) {
@@ -144,8 +151,9 @@ class AuthService {
       await _client.auth
           .signOut(scope: SignOutScope.local)
           .timeout(kNetworkTimeout);
-    } catch (_) {
+    } catch (e, s) {
       // The phone forgets the login even if the server cannot be told.
+      noteError(e, stack: s, what: 'sign_out');
     }
   }
 
@@ -154,7 +162,11 @@ class AuthService {
   static Future<String?> sendPasswordCode(String email) async {
     if (AppConfig.useSampleData) return null;
     try {
-      await _client.auth.resetPasswordForEmail(email).timeout(kNetworkTimeout);
+      await noted(
+        'send_password_code',
+        () =>
+            _client.auth.resetPasswordForEmail(email).timeout(kNetworkTimeout),
+      );
       return null;
     } on AuthRetryableFetchException catch (e) {
       return errorMessage(e);
@@ -170,7 +182,7 @@ class AuthService {
     String email,
     String code,
     String password,
-  ) => _attempt(() async {
+  ) => _attempt('set_password', () async {
     // A code works once. If only the password was refused, do not ask again.
     if (_client.auth.currentUser?.email != email.toLowerCase()) {
       await _client.auth
@@ -188,7 +200,8 @@ class AuthService {
     if (AppConfig.useSampleData) {
       SampleStore.instance.profile = changed;
     } else {
-      await backendCall(
+      await _ask(
+        'save_my_profile',
         () => _client.rpc<dynamic>(
           'save_my_profile',
           params: {
@@ -210,7 +223,8 @@ class AuthService {
         ? company
         : CompanyProfile.fromJson(
             _map(
-              await backendCall(
+              await _ask(
+                'save_company_profile',
                 () => _client.rpc<dynamic>(
                   'save_company_profile',
                   params: {'p_profile': company.toJson()},
@@ -242,7 +256,8 @@ class AuthService {
           .change(companyName: name);
     }
     final saved = _map(
-      await backendCall(
+      await _ask(
+        'rename_company',
         () => _client.rpc<dynamic>(
           'rename_company',
           params: {'p_name': name, 'p_key': key},
@@ -271,7 +286,8 @@ class AuthService {
   static DateTime _companyAt = DateTime(0);
 
   static Future<CompanyProfile> _loadCompany() async {
-    final json = await backendCall(
+    final json = await _ask(
+      'get_company_profile',
       () => _client.rpc<dynamic>('get_company_profile'),
     );
     _companyAt = DateTime.now();
@@ -302,14 +318,16 @@ class AuthService {
   /// Company and role come from the server's membership table, never the phone.
   static Future<ProfileModel> _loadProfile(String userId) async {
     final (member, details) = await together(
-      backendCall(
+      _ask(
+        'my_company',
         () => _client
             .from('organisation_members')
             .select('role, organisations(name, kind)')
             .eq('user_id', userId)
             .maybeSingle(),
       ),
-      backendCall(
+      _ask(
+        'my_profile',
         () => _client.from('profiles').select().eq('id', userId).single(),
       ),
     );
@@ -339,7 +357,11 @@ class AuthService {
     'weak_password' => 'Choose a longer password, at least 8 characters.',
     'over_email_send_rate_limit' ||
     'over_request_rate_limit' => 'Too many tries. Please wait a few minutes.',
-    _ => e.message,
+    'user_banned' => 'This login is switched off. Please contact FLEET1.',
+    _ when loginEnded.contains(e.code) =>
+      'Your login has expired. Please sign in again.',
+    // Nothing the person can put right, so not the server's own words.
+    _ => 'Signing in did not work. Please try again.',
   };
 }
 

@@ -13,6 +13,7 @@ import '../models/quotation_models.dart';
 import '../models/shipment_model.dart';
 import 'sample_industry_repository.dart';
 import 'supabase_industry_repository.dart';
+import '../errors/error_report.dart';
 
 /// Where the Industry app gets and saves everything. Screens use only this,
 /// so sample data can be swapped for the backend without touching them.
@@ -90,9 +91,16 @@ class RepositoryException implements Exception {
   String toString() => message;
 }
 
-String errorMessage(Object error) => error is RepositoryException
-    ? error.message
-    : 'Could not reach FLEET1. Check your internet and try again.';
+/// What a page tells the person. A fault that nobody wrote down yet, such as an
+/// answer the app cannot read, is written down here.
+String errorMessage(Object error) {
+  noteError(error);
+  return switch (error) {
+    RepositoryException() => error.message,
+    Error() || FormatException() => ErrorReporter.plain,
+    _ => 'Could not reach FLEET1. Check your internet and try again.',
+  };
+}
 
 abstract interface class IndustryRepository {
   /// Questions to FLEET1 and the answers.

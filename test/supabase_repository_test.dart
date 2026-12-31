@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fleet1_app/core/errors/error_report.dart';
+import 'package:fleet1_app/core/errors/reports.dart';
 import 'package:fleet1_app/core/models/industry_models.dart';
 import 'package:fleet1_app/core/models/order_transporter.dart';
 import 'package:fleet1_app/core/models/payment_models.dart';
@@ -669,5 +671,50 @@ void main() {
       'Your quotation',
     );
     expect((await bill([], null))!.quotation, isNull);
+  });
+
+  test('FLEET1 hears once what failed, and refusals are counted', () async {
+    final heard = errorReporter = ErrorReporter(
+      app: 'test',
+      url: '',
+      key: '',
+      version: '',
+      refusal: refusalOf,
+    );
+    addTearDown(() => errorReporter = null);
+    final repo = build(timeout: const Duration(milliseconds: 50));
+    const id = '0b9f2c3a-1111-4222-8333-444455556666';
+    answer = (_) => json({'code': 'PGRST003', 'message': 'no room'}, 504);
+    await expectLater(repo.getShipment(id), throwsA(anything));
+    expect(requests, hasLength(3));
+    expect(
+      heard.waiting.single,
+      allOf(
+        containsPair('what', 'get_shipment'),
+        containsPair('code', 'PGRST003'),
+        containsPair('booking', id),
+        containsPair('times', 1),
+        containsPair('expected', false),
+      ),
+    );
+    answer = (_) =>
+        json({'code': 'P0001', 'message': 'NOT_ALLOWED', 'details': 'x'}, 400);
+    await expectLater(repo.dashboardSummary(), throwsA(anything));
+    expect(heard.waiting.last, containsPair('code', 'NOT_ALLOWED'));
+    expect(heard.waiting.last, containsPair('expected', true));
+    answer = (_) => Completer<http.Response>().future;
+    await expectLater(repo.dashboardSummary(), throwsA(anything));
+    expect(heard.waiting.last, containsPair('code', 'TIMEOUT'));
+    expect(heard.waiting, hasLength(3));
+
+    // An answer the app cannot read.
+    answer = (_) => json({'id': 5});
+    try {
+      await repo.getShipment(id);
+      fail('This is no shipment');
+    } on TypeError catch (e) {
+      expect(errorMessage(e), ErrorReporter.plain);
+      expect(heard.waiting.last, containsPair('kind', 'crash'));
+    }
   });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'phone_messages.dart';
+import '../errors/error_report.dart';
 
 /// Keeps the server informed which phone belongs to the person signed in, and
 /// passes on the notifications that reach it. Trouble here is never shown: all
@@ -69,11 +70,22 @@ class PushNotices {
     const limit = Duration(seconds: 3);
     try {
       await forget(token).timeout(limit);
-    } catch (_) {
+    } catch (e) {
+      _note(e);
       // The server did not hear it. Then this phone gives up its address.
       await _phone!.dropToken().timeout(limit).catchError(_note);
     }
   }
 
-  static void _note(Object e) => debugPrint('Notifications: ${e.runtimeType}');
+  static void _note(Object e) {
+    debugPrint('Notifications: ${e.runtimeType}');
+    // A phone without Google's services has none. That is no fault.
+    noteError(
+      e,
+      what: 'push_notices',
+      expected: '$e'.contains(_notHere) ? true : null,
+    );
+  }
+
+  static final _notHere = RegExp('SERVICE_NOT_AVAILABLE|MISSING_INSTANCEID');
 }

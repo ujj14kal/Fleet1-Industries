@@ -15,6 +15,7 @@ import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
 import '../../../shared/widgets/list_tools.dart' show matchesSearch;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// How to pay one or more bills by bank transfer. The app never sees the
 /// customer's bank login and cannot mark a bill as paid.
@@ -252,7 +253,8 @@ class _MPayScreenState extends State<MPayScreen>
         Uri.parse(address),
         mode: LaunchMode.externalApplication,
       );
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'open_payment_qr');
       // Falls through to the message below.
     }
     if (!opened && mounted) {

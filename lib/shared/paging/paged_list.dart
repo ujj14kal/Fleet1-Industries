@@ -4,6 +4,7 @@ import '../../core/repositories/industry_repository.dart';
 import '../../design/design.dart';
 import '../widgets/async_load.dart';
 import 'pages.dart';
+import '../../core/errors/error_report.dart';
 
 export 'pages.dart';
 
@@ -118,7 +119,8 @@ class PagedController<T> extends ChangeNotifier {
       if (_page * size >= items.length) {
         _page = items.isEmpty ? 0 : (items.length - 1) ~/ size;
       }
-    } catch (e) {
+    } catch (e, s) {
+      noteError(e, stack: s);
       if (run != _run || _disposed) return;
       error = e;
       _refreshFailed = after == null;

@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../design/design.dart';
+import '../../../core/errors/error_report.dart';
 
 /// Pieces shared by the shipment screens: the list, the details, the tags and
 /// the delivery proof.
@@ -36,7 +37,8 @@ Future<void> callPhone(BuildContext context, String phone) async {
   try {
     final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
     opened = await launchUrl(Uri(scheme: 'tel', path: digits));
-  } catch (_) {
+  } catch (e, s) {
+    noteError(e, stack: s, what: 'open_phone_app');
     // Falls through to the message below.
   }
   if (!opened && context.mounted) {

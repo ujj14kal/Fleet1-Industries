@@ -10,6 +10,7 @@ import '../../../design/design.dart';
 import '../../../shared/paging/paged_list.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MShipmentsTab extends StatefulWidget {
   final int initialTab;
@@ -85,7 +86,9 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
       // The first numbers make the chips wider.
       if (_totals == null) _bringChipIntoView();
       setState(() => _totals = totals);
-    } catch (_) {}
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'shipment_totals');
+    }
   }
 
   /// Keeps the address in step, so a link to a tab always opens that tab.

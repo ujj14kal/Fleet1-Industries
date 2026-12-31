@@ -13,6 +13,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/list_tools.dart' show matchesSearch;
 import '../account/account_parts.dart' show AccountSearch;
 import 'm_shipment_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 /// `1 order`, `302 orders`
 String ordersText(int n) => '$n ${n == 1 ? 'order' : 'orders'}';
@@ -62,7 +63,8 @@ class _MTransportersScreenState extends State<MTransportersScreen>
         });
       },
       // The trucks already on the map stay when one question fails.
-      onError: (Object _) {
+      onError: (Object e) {
+        noteError(e, what: 'list_order_trucks');
         if (mounted) setState(() => _gpsFailed = true);
       },
     );

@@ -10,6 +10,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatRupees, goBack;
 import '../account/account_parts.dart';
+import '../../../core/errors/error_report.dart';
 
 class MBillingScreen extends StatefulWidget {
   const MBillingScreen({super.key});
@@ -75,7 +76,8 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
     try {
       final quotation = await industryRepository.getQuotation();
       if (mounted) setState(() => _quotation = quotation);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'get_company_quotation');
       // Its own page shows the error. The bills do not need it.
     }
   }
@@ -84,7 +86,8 @@ class _MBillingScreenState extends State<MBillingScreen> with FreshWhenSeen {
     try {
       final summary = await industryRepository.dashboardSummary();
       if (mounted) setState(() => _summary = summary);
-    } catch (_) {
+    } catch (e, s) {
+      noteError(e, stack: s, what: 'invoice_totals');
       // The lists below show the error and the retry button.
     }
   }
