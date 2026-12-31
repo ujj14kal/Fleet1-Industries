@@ -226,7 +226,7 @@ class SampleStore {
       'Ahmedabad',
       'Machine parts',
       18,
-      8500,
+      8000,
       'container_19ft',
       ago(24),
       4,
@@ -248,7 +248,7 @@ class SampleStore {
       'Bengaluru',
       'Electronic components',
       12,
-      6500,
+      3500,
       'container_17ft',
       ago(1, 6),
     );
@@ -290,7 +290,7 @@ class SampleStore {
       'Mumbai',
       'Auto components',
       20,
-      11000,
+      10500,
       'open_22ft',
       ago(0, 2),
     );
