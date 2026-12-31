@@ -8,11 +8,14 @@ void main() {
   test('counts from the last report, up to the next five minutes', () {
     final from = DateTime(2026, 6, 10, 14, 2),
         now = DateTime(2026, 6, 10, 14, 3);
-    expect(arrivalWords(from, 31, now: now), 'Today, about 2:35 pm');
-    expect(arrivalWords(from, 600, now: now), 'Tomorrow, about 12:05 am');
+    expect(arrivalWords(from, 31, now: now), '2:35 pm');
+    expect(
+      arrivalWords(from, 600, now: now),
+      matches(RegExp(r'^11 Jun( 2026)?, 12:05 am$')),
+    );
     expect(
       arrivalWords(from, 60 * 40, now: now),
-      matches(RegExp(r'^12 Jun( 2026)?, about 6:05 am$')),
+      matches(RegExp(r'^12 Jun( 2026)?, 6:05 am$')),
     );
   });
 
@@ -35,7 +38,8 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('2 h 10 min of driving left'), findsOneWidget);
-    expect(find.textContaining(', about '), findsOneWidget);
+    expect(find.text('Expected in Thiruvananthapuram'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\d:\d[05] [ap]m$')), findsOneWidget);
+    expect(find.textContaining('driving'), findsNothing);
   });
 }

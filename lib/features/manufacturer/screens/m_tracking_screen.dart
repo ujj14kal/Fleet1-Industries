@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/models/industry_models.dart';
-import '../../../core/models/place.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/services/auth_service.dart';
@@ -164,10 +163,11 @@ class _MTrackingTabState extends State<MTrackingTab> with FreshWhenSeen {
     _gps?.cancel();
     _watchChanges(s);
     setState(() {
+      // The map of the same shipment stays and does not say it again.
+      if (_selected?.id != s.id) _minutes = null;
       _selected = s;
       _updates = [];
       _truck = null;
-      _minutes = null;
       _gpsError = null;
     });
     _watchGps(s);
@@ -756,11 +756,6 @@ class ArrivalPanel extends StatelessWidget {
         children: [
           Text(title, style: F1Text.sub),
           Text(arrivalWords(from, minutes), style: F1Text.heading),
-          Text(
-            '${driveTimeOf(minutes)} of driving left, from Google Maps. '
-            'Traffic and stops can make it later.',
-            style: F1Text.sub,
-          ),
         ],
       ),
     ],
