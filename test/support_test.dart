@@ -4,6 +4,7 @@ import 'package:fleet1_app/features/support/support_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Help inside the app. The same test is in both apps, as the screens are.
 void main() {
@@ -17,9 +18,11 @@ void main() {
     String path, {
     double letters = 1,
     Size size = const Size(360, 740),
+    Map<String, Object> kept = const {},
   }) async {
     var keys = 0;
     offline = false;
+    SharedPreferences.setMockInitialValues(kept);
     fresh = ValueNotifier(0);
     desk = SampleSupport(
       reach: () async => offline ? throw 'No internet' : null,
@@ -37,6 +40,15 @@ void main() {
             newKey: () => 'key${keys++}',
             errorText: (e) => '$e',
             fresh: fresh,
+            person: 'p1',
+            bookings: () async => const [
+              (
+                id: 's1',
+                code: 'SHP-1',
+                route: 'Jaipur to Pune',
+                status: 'delivered',
+              ),
+            ],
           ),
         ),
       ],
@@ -60,18 +72,21 @@ void main() {
 
   testWidgets('ask, read the answer, and mark it solved', (tester) async {
     await show(tester, '/x/support');
-    expect(find.text('No requests yet'), findsOneWidget);
-    await press(tester, find.text('Ask for help'));
+    expect(find.text('No issues yet'), findsOneWidget);
+    await press(tester, find.text('Report an issue'));
 
-    await press(tester, find.text('Send'));
+    await press(tester, find.text('Send to FLEET1'));
     expect(find.text('Choose what it is about.'), findsOneWidget);
     await press(tester, find.text('Bill or payment'));
     await tester.enterText(find.byType(TextField), 'Was my payment received?');
-    await press(tester, find.text('Send'));
+    await press(tester, find.text('Send to FLEET1'));
 
     expect(find.text('Was my payment received?'), findsOneWidget);
     expect(find.text('Waiting for FLEET1'), findsOneWidget);
-    final id = (await desk.list()).single.id;
+    expect(find.text('FLEET1 has your issue'), findsOneWidget);
+    final issue = (await desk.list()).single;
+    expect(find.textContaining('The number is ${issue.code}'), findsOneWidget);
+    final id = issue.id;
     desk.answer(id, 'Yes, thank you.');
     // It appears by itself.
     await tester.pump(const Duration(seconds: 16));
@@ -83,23 +98,37 @@ void main() {
     router.pop();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Your requests'), findsOneWidget);
+    expect(find.text('Your issues'), findsOneWidget);
     expect(find.text('Solved'), findsOneWidget);
   });
 
   testWidgets('offline: nothing typed is lost, nothing is sent twice', (
     tester,
   ) async {
-    await show(tester, '/x/support/new?shipment=s1&code=SHP-1');
+    await show(tester, '/x/support/new?shipment=s1&code=SHP-1&state=at_hub');
     expect(find.text('About SHP-1'), findsOneWidget);
+    expect(find.text('Late pickup'), findsNothing);
+    await press(tester, find.text('Late delivery'));
     await tester.enterText(find.byType(TextField), 'Where is it?');
     offline = true;
-    await press(tester, find.text('Send'));
-    expect(find.text('No internet'), findsOneWidget);
+    await press(tester, find.text('Send to FLEET1'));
+    expect(find.textContaining('Not sent yet. No internet'), findsOneWidget);
+
+    // The page was left, and opened again.
+    router.go('/x/profile');
+    await tester.pumpAndSettle();
+    router.go('/x/support/new?shipment=s1&code=SHP-1&state=at_hub');
+    await tester.pumpAndSettle();
+    expect(find.text('Where is it?'), findsOneWidget);
     offline = false;
-    await press(tester, find.text('Send'));
+    final send = find.text('Send to FLEET1');
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await tester.tap(send);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
     final r = (await desk.list()).single;
-    expect((r.shipmentId, r.topic), ('s1', SupportTopic.booking));
+    expect((r.shipmentId, r.topic), ('s1', SupportTopic.lateDelivery));
 
     await tester.enterText(find.byType(TextField), 'Hello?');
     offline = true;
@@ -109,6 +138,77 @@ void main() {
     await press(tester, find.text('Send'));
     expect((await desk.get(r.id)).messages.length, 2);
     await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('an answer that got lost: the same issue is not made twice', (
+    tester,
+  ) async {
+    await show(tester, '/x/support/new?shipment=s1&code=SHP-1&state=pending');
+    final real = desk;
+    desk = _LostAnswer(real);
+    router.go('/x/profile');
+    await tester.pumpAndSettle();
+    router.go('/x/support/new?shipment=s1&code=SHP-1&state=pending');
+    await tester.pumpAndSettle();
+    await press(tester, find.text('Late pickup'));
+    await tester.enterText(find.byType(TextField), 'No truck here');
+    await press(tester, find.text('Send to FLEET1'));
+    expect(find.textContaining('Not sent yet'), findsOneWidget);
+    expect((await real.list()).length, 1);
+    router.go('/x/profile');
+    await tester.pumpAndSettle();
+    router.go('/x/support/new?shipment=s1&code=SHP-1&state=pending');
+    await tester.pumpAndSettle();
+    await press(tester, find.text('Send to FLEET1'));
+    expect((await real.list()).length, 1);
+    expect(find.text('FLEET1 has your issue'), findsOneWidget);
+
+    // Sent, so the next form is empty and shows what was reported.
+    router.go('/x/support/new?shipment=s1&code=SHP-1&state=pending');
+    await tester.pumpAndSettle();
+    expect(find.text('Your issues'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('from the profile a booking can be picked', (tester) async {
+    await show(tester, '/x/support/new');
+    expect(find.text('Damaged or missing goods'), findsNothing);
+    await press(tester, find.text('Which booking?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SHP-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('SHP-1, Jaipur to Pune'), findsOneWidget);
+    await press(tester, find.text('Damaged or missing goods'));
+    await tester.enterText(find.byType(TextField), 'Two boxes are wet');
+    await press(tester, find.text('Send to FLEET1'));
+    final r = (await desk.list()).single;
+    expect((r.shipmentId, r.topic), ('s1', SupportTopic.goods));
+  });
+
+  test('every state has fitting choices, and no closed ones', () {
+    for (final state in [
+      null,
+      'pending',
+      'assigned',
+      'picked_up',
+      'in_transit_to_transporter',
+      'at_hub',
+      'delivered',
+      'cancelled',
+    ]) {
+      final all = SupportTopic.fitting(state);
+      expect(all.last, SupportTopic.other);
+      expect(all, isNot(contains(SupportTopic.cancel)));
+      expect(all, isNot(contains(SupportTopic.api)));
+    }
+    for (final t in SupportTopic.values) {
+      expect(SupportTopic.parse(t.code), t);
+    }
+    expect(SupportTopic.parse('something_new'), SupportTopic.other);
+    expect(SupportTopic.latePickup.code, 'late_pickup');
   });
 
   testWidgets('the server\'s notification opens the conversation', (
@@ -157,7 +257,7 @@ void main() {
       for (final page in [
         '',
         '/new',
-        '/new?shipment=s&code=SHP-1',
+        '/new?shipment=s1&code=SHP-1&state=delivered',
         '/${r.id}',
       ]) {
         router.go('/x/support$page');
@@ -207,6 +307,10 @@ void main() {
       'p_shipment_id': 's',
       'p_key': 'k',
     });
+    await server.open(SupportTopic.lateDelivery, 'Hi', key: 'k');
+    expect(calls.last.$2!['p_topic'], 'late_delivery');
+    await server.list(shipmentId: 's');
+    expect(calls.last.$2!['p_shipment_id'], 's');
     await server.send('r1', 'More', key: 'k2');
     expect(calls.last.$2, {
       'p_request_id': 'r1',
@@ -220,4 +324,34 @@ void main() {
       'p_key': 'k3',
     });
   });
+}
+
+/// FLEET1 gets the issue, but the first answer never reaches the phone.
+class _LostAnswer extends SampleSupport {
+  _LostAnswer(this.real);
+  final SampleSupport real;
+  var _lost = false;
+
+  @override
+  Future<SupportRequest> open(
+    SupportTopic topic,
+    String message, {
+    String? shipmentId,
+    ReportedRequest? reported,
+    required String key,
+  }) async {
+    final r = await real.open(topic, message, shipmentId: shipmentId, key: key);
+    if (_lost) return r;
+    _lost = true;
+    throw 'No internet';
+  }
+
+  @override
+  Future<List<SupportRequest>> list({
+    SupportRequest? after,
+    String? shipmentId,
+  }) => real.list(after: after, shipmentId: shipmentId);
+
+  @override
+  Future<SupportRequest> get(String id) => real.get(id);
 }

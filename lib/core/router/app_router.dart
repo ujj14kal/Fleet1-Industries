@@ -34,6 +34,16 @@ SupportKit get _supportKit => SupportKit(
   newKey: newRequestKey,
   errorText: errorMessage,
   fresh: industryDataChanged,
+  person: AuthService.profile.value?.id ?? '',
+  bookings: () async => [
+    for (final s in (await industryRepository.listShipments(limit: 20)).items)
+      (
+        id: s.id,
+        code: s.displayCode,
+        route: '${s.pickupCity} to ${s.receiverCity}',
+        status: s.status,
+      ),
+  ],
 );
 
 final appRouter = GoRouter(

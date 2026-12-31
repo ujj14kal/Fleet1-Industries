@@ -1,29 +1,53 @@
 import 'dart:math';
 
-/// Help inside the app: what people ask FLEET1, and the answers. FLEET1 answers
-/// on the Support page of its admin portal. The files in this folder are the
-/// same in both apps: change them in both.
+/// Issues that people report inside the app, and the answers. FLEET1 answers on
+/// the Customer issues page of its admin portal. The files in this folder are
+/// the same in both apps: change them in both.
 enum SupportTopic {
-  booking('Shipment'),
+  latePickup('Late pickup', 'late_pickup'),
+  lateDelivery('Late delivery', 'late_delivery'),
+  driver('Truck or driver'),
+  goods('Damaged or missing goods'),
+  details('Wrong details'),
   payment('Bill or payment'),
+  booking('A booking'),
   account('Login or account'),
   app('App problem'),
   other('Something else'),
 
-  /// Cannot be chosen: it begins at a request to the order API.
+  /// Cannot be chosen: they begin at a booking, or at a request to the API.
+  cancel('Cancel a booking'),
   api('API problem');
 
   final String label;
-  const SupportTopic(this.label);
+  final String? _server;
+  const SupportTopic(this.label, [this._server]);
 
-  static final choices = [
-    for (final t in values)
-      if (t != api) t,
-  ];
+  /// What the server calls it.
+  String get code => _server ?? name;
 
-  static SupportTopic parse(Object? name) =>
-      values.firstWhere((t) => t.name == name, orElse: () => other);
+  static SupportTopic parse(Object? code) =>
+      values.firstWhere((t) => t.code == code, orElse: () => other);
+
+  /// What can be wrong now. Goods that were not picked up cannot be damaged,
+  /// and a delivered truck is not late. [status] is null without a booking.
+  static List<SupportTopic> fitting(String? status) => switch (status) {
+    null => const [booking, payment, account, app, other],
+    'cancelled' => const [payment, app, other],
+    'pending' ||
+    'assigned' => const [latePickup, driver, details, payment, app, other],
+    'delivered' => const [goods, driver, details, payment, app, other],
+    _ => const [lateDelivery, goods, driver, details, payment, app, other],
+  };
 }
+
+/// A booking as the form shows it.
+typedef SupportBooking = ({
+  String id,
+  String code,
+  String route,
+  String status,
+});
 
 enum SupportStatus {
   open('Waiting for FLEET1'),
@@ -128,8 +152,12 @@ const kSupportPage = 20;
 
 /// Every write takes a `key`. Sending again with the same key does it once.
 abstract interface class SupportDesk {
-  /// The person's own requests, newest first, continuing after [after].
-  Future<List<SupportRequest>> list({SupportRequest? after});
+  /// The person's own issues, newest first, continuing after [after]. With
+  /// [shipmentId] only those about one booking.
+  Future<List<SupportRequest>> list({
+    SupportRequest? after,
+    String? shipmentId,
+  });
   Future<SupportRequest> get(String id);
   Future<SupportRequest> open(
     SupportTopic topic,
@@ -151,12 +179,16 @@ class ServerSupport implements SupportDesk {
       SupportRequest.fromJson(Map<String, dynamic>.from(row as Map));
 
   @override
-  Future<List<SupportRequest>> list({SupportRequest? after}) async => [
+  Future<List<SupportRequest>> list({
+    SupportRequest? after,
+    String? shipmentId,
+  }) async => [
     for (final row
         in await _rpc('list_support_requests', {
               'p_before': after?.lastMessageAt.toUtc().toIso8601String(),
               'p_before_id': after?.id,
               'p_limit': kSupportPage,
+              'p_shipment_id': ?shipmentId,
             })
             as List)
       _read(row),
@@ -174,7 +206,7 @@ class ServerSupport implements SupportDesk {
     required String key,
   }) async => _read(
     await _rpc('open_support_request', {
-      'p_topic': topic.name,
+      'p_topic': topic.code,
       'p_message': message,
       'p_shipment_id': shipmentId,
       'p_key': key,
@@ -260,10 +292,15 @@ class SampleSupport implements SupportDesk {
       _all[id] = _with(_find(id), SupportStatus.answered, body, true);
 
   @override
-  Future<List<SupportRequest>> list({SupportRequest? after}) async {
+  Future<List<SupportRequest>> list({
+    SupportRequest? after,
+    String? shipmentId,
+  }) async {
     await reach?.call();
-    final all = _all.values.toList()
-      ..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
+    final all = [
+      for (final r in _all.values)
+        if (shipmentId == null || r.shipmentId == shipmentId) r,
+    ]..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
     final from = after == null ? 0 : all.indexWhere((r) => r.id == after.id);
     return all.skip(after == null ? 0 : from + 1).take(kSupportPage).toList();
   }
@@ -282,7 +319,7 @@ class SampleSupport implements SupportDesk {
     ReportedRequest? reported,
     required String key,
   }) => _once(key, () {
-    final n = '${Random().nextInt(1 << 32).toRadixString(16)}${_all.length}';
+    final n = '${Random().nextInt(0x7fffffff).toRadixString(16)}${_all.length}';
     return _with(
       SupportRequest(
         id: 'sample-help-$n',

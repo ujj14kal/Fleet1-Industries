@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design/design.dart';
 import 'support.dart';
@@ -18,12 +20,20 @@ class SupportKit {
 
   /// Fires when the app was opened again or a notification came.
   final Listenable fresh;
+
+  /// Whose text is kept until it is sent.
+  final String person;
+
+  /// The newest bookings, for the question which one an issue is about.
+  final Future<List<SupportBooking>> Function()? bookings;
   const SupportKit({
     required this.desk,
     required this.home,
     required this.newKey,
     required this.errorText,
     required this.fresh,
+    this.person = '',
+    this.bookings,
   });
 }
 
@@ -43,6 +53,7 @@ List<GoRoute> supportRoutes(
       kit: kit(context),
       shipmentId: s.uri.queryParameters['shipment'],
       shipmentCode: s.uri.queryParameters['code'],
+      shipmentStatus: s.uri.queryParameters['state'],
     ),
   ),
   GoRoute(
@@ -54,16 +65,17 @@ List<GoRoute> supportRoutes(
   ),
 ];
 
-/// Opens the form for a question about one shipment.
-void askAboutShipment(
+/// Opens the form for an issue of one booking. Nothing about it is asked again.
+void reportShipmentIssue(
   BuildContext context,
-  String home,
-  String id,
-  String code,
-) => context.push(
+  String home, {
+  required String id,
+  required String code,
+  required String status,
+}) => context.push(
   Uri(
     path: '$home/support/new',
-    queryParameters: {'shipment': id, 'code': code},
+    queryParameters: {'shipment': id, 'code': code, 'state': status},
   ).toString(),
 );
 
@@ -118,7 +130,7 @@ class _StatusText extends StatelessWidget {
   }
 }
 
-/// All requests of this person.
+/// All issues of this person.
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key, required this.kit});
   final SupportKit kit;
@@ -233,7 +245,7 @@ class _SupportScreenState extends State<SupportScreen> {
         style: F1Text.body.copyWith(color: F1Colors.ink2),
       ),
       const SizedBox(height: 16),
-      F1Button.go('Ask for help', onPressed: () => _open('new')),
+      F1Button.go('Report an issue', onPressed: () => _open('new')),
       const SizedBox(height: 16),
       if (rows == null)
         Semantics(
@@ -243,11 +255,11 @@ class _SupportScreenState extends State<SupportScreen> {
       else if (rows.isEmpty)
         const F1Empty(
           icon: F1Icons.bell,
-          title: 'No requests yet',
-          body: 'What you ask FLEET1 and the answers will show here.',
+          title: 'No issues yet',
+          body: 'What you report to FLEET1 and the answers will show here.',
         )
       else ...[
-        const F1ListHead('Your requests'),
+        const F1ListHead('Your issues'),
         F1Panel(
           padding: EdgeInsets.zero,
           zones: [for (final r in rows) _row(r)],
@@ -266,8 +278,18 @@ class _SupportScreenState extends State<SupportScreen> {
     ];
   }
 
-  Widget _row(SupportRequest r) => InkWell(
-    onTap: () => _open(r.id),
+  Widget _row(SupportRequest r) => _IssueRow(r, onTap: () => _open(r.id));
+}
+
+/// One issue in a list: what it is about, the last words, and its state.
+class _IssueRow extends StatelessWidget {
+  const _IssueRow(this.r, {required this.onTap});
+  final SupportRequest r;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -288,7 +310,7 @@ class _SupportScreenState extends State<SupportScreen> {
             children: [
               _StatusText(r.status),
               Text(
-                supportTime(r.lastMessageAt),
+                [r.code, supportTime(r.lastMessageAt)].join(', '),
                 style: F1Text.fine.copyWith(color: F1Colors.ink3),
               ),
             ],
@@ -299,29 +321,189 @@ class _SupportScreenState extends State<SupportScreen> {
   );
 }
 
-/// A new question to FLEET1.
+/// What this person already reported about one booking. Nothing when there is
+/// none, or when it does not load.
+class ReportedIssues extends StatefulWidget {
+  const ReportedIssues({
+    super.key,
+    required this.desk,
+    required this.home,
+    required this.fresh,
+    required this.shipmentId,
+  });
+  final SupportDesk desk;
+  final String home;
+  final Listenable fresh;
+  final String shipmentId;
+
+  @override
+  State<ReportedIssues> createState() => _ReportedIssuesState();
+}
+
+class _ReportedIssuesState extends State<ReportedIssues> {
+  List<SupportRequest> _rows = const [];
+  bool _onTop = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.fresh.addListener(_load);
+    _load();
+  }
+
+  /// Back from the form or a conversation.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final onTop = ModalRoute.isCurrentOf(context) ?? true;
+    if (onTop && !_onTop) _load();
+    _onTop = onTop;
+  }
+
+  @override
+  void dispose() {
+    widget.fresh.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await widget.desk.list(shipmentId: widget.shipmentId);
+      if (mounted) setState(() => _rows = rows);
+    } catch (_) {
+      // The rest of the page is still good without it.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _rows.isEmpty
+      ? const SizedBox.shrink()
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const F1ListHead('Your issues'),
+            F1Panel(
+              padding: EdgeInsets.zero,
+              zones: [
+                for (final r in _rows)
+                  _IssueRow(
+                    r,
+                    onTap: () => context.push('${widget.home}/support/${r.id}'),
+                  ),
+              ],
+            ),
+          ],
+        );
+}
+
+/// What is being written, kept on the phone until FLEET1 has it: after a failed
+/// send, a look at another page, or when the phone closed the app. The key is
+/// kept with what it was sent for, so that the same issue never arrives twice.
+class _Draft {
+  _Draft(String person, String? shipment)
+    : _place = 'issue_draft:$person:${shipment ?? ''}';
+  final String _place;
+  String? topic, key, sent;
+
+  /// The chosen booking, with what the form shows of it.
+  String? shipment, booking, status;
+  String message = '';
+
+  Future<void> load() async {
+    try {
+      final text = (await SharedPreferences.getInstance()).getString(_place);
+      if (text == null) return;
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      topic = j['topic'] as String?;
+      shipment = j['shipment'] as String?;
+      booking = j['booking'] as String?;
+      status = j['status'] as String?;
+      key = j['key'] as String?;
+      sent = j['sent'] as String?;
+      message = j['message'] as String? ?? '';
+    } catch (_) {
+      // An unreadable draft is an empty form.
+    }
+  }
+
+  Future<void> save() async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(
+        _place,
+        jsonEncode({
+          'topic': topic,
+          'shipment': shipment,
+          'booking': booking,
+          'status': status,
+          'key': key,
+          'sent': sent,
+          'message': message,
+        }),
+      );
+    } catch (_) {
+      // A full phone must not stop someone from reporting.
+    }
+  }
+
+  Future<void> forget() async {
+    try {
+      await (await SharedPreferences.getInstance()).remove(_place);
+    } catch (_) {}
+  }
+}
+
+/// "Report an issue".
 class NewSupportScreen extends StatefulWidget {
   const NewSupportScreen({
     super.key,
     required this.kit,
     this.shipmentId,
     this.shipmentCode,
+    this.shipmentStatus,
   });
   final SupportKit kit;
-  final String? shipmentId, shipmentCode;
+
+  /// Set when it was opened from a booking.
+  final String? shipmentId, shipmentCode, shipmentStatus;
 
   @override
   State<NewSupportScreen> createState() => _NewSupportScreenState();
 }
 
 class _NewSupportScreenState extends State<NewSupportScreen> {
-  late SupportTopic? _topic = widget.shipmentId == null
-      ? null
-      : SupportTopic.booking;
-  late final _keys = _Keys(widget.kit.newKey);
+  late final _draft = _Draft(widget.kit.person, widget.shipmentId);
   final _message = TextEditingController();
+  List<SupportBooking> _bookings = const [];
   String? _error;
-  bool _sending = false;
+  bool _sending = false, _sent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _message.addListener(_typed);
+    _start();
+  }
+
+  Future<void> _start() async {
+    await _draft.load();
+    if (!mounted) return;
+    setState(() {
+      if (_message.text.isEmpty) _message.text = _draft.message;
+    });
+    if (widget.shipmentId != null) return;
+    try {
+      final rows = await widget.kit.bookings?.call();
+      if (!mounted || rows == null) return;
+      setState(() {
+        _bookings = rows;
+        for (final b in rows) {
+          if (b.id == _draft.shipment) _draft.status = b.status;
+        }
+      });
+    } catch (_) {
+      // Then the issue is simply not about one booking.
+    }
+  }
 
   @override
   void dispose() {
@@ -329,7 +511,29 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
     super.dispose();
   }
 
+  void _typed() {
+    if (_sent || _draft.message == _message.text) return;
+    _draft.message = _message.text;
+    _draft.save();
+  }
+
+  void _choose(VoidCallback change) {
+    setState(change);
+    _draft.save();
+  }
+
+  List<SupportTopic> get _topics => SupportTopic.fitting(
+    widget.shipmentId == null
+        ? _draft.status
+        : widget.shipmentStatus ?? 'unknown',
+  );
+
+  /// Null when the booking has moved on and the choice no longer fits.
+  SupportTopic? get _topic =>
+      _topics.where((t) => t.code == _draft.topic).firstOrNull;
+
   Future<void> _send() async {
+    if (_sending || _sent) return;
     final topic = _topic, text = _message.text.trim();
     if (topic == null) {
       return setState(() => _error = 'Choose what it is about.');
@@ -339,25 +543,65 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
       _error = null;
       _sending = true;
     });
+    final shipment = widget.shipmentId ?? _draft.shipment;
+    final what = '${topic.code}|$shipment|$text';
+    if (_draft.sent != what || _draft.key == null) {
+      _draft
+        ..sent = what
+        ..key = widget.kit.newKey();
+      await _draft.save();
+    }
     try {
       final r = await widget.kit.desk.open(
         topic,
         text,
-        shipmentId: widget.shipmentId,
-        key: _keys.of('${topic.name}|$text'),
+        shipmentId: shipment,
+        key: _draft.key!,
       );
-      _keys.done();
+      _sent = true;
+      await _draft.forget();
       if (mounted) {
         context.pushReplacement('${widget.kit.home}/support/${r.id}');
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = widget.kit.errorText(e);
+          _error =
+              'Not sent yet. ${widget.kit.errorText(e)} Your text is kept.';
           _sending = false;
         });
       }
     }
+  }
+
+  Future<void> _pickBooking() async {
+    final picked = await showF1Sheet<(SupportBooking?,)>(
+      context,
+      title: 'Which booking?',
+      builder: (context) => F1Panel(
+        padding: EdgeInsets.zero,
+        zones: [
+          F1Row(
+            title: 'Not about one booking',
+            onTap: () => Navigator.pop(context, (null,)),
+          ),
+          for (final b in _bookings)
+            F1Row(
+              title: b.code,
+              sub: b.route,
+              onTap: () => Navigator.pop(context, (b,)),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final b = picked.$1;
+    _choose(
+      () => _draft
+        ..shipment = b?.id
+        ..booking = b == null ? null : '${b.code}, ${b.route}'
+        ..status = b?.status,
+    );
   }
 
   @override
@@ -366,31 +610,57 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
     body: Column(
       children: [
         F1Header.bar(
-          title: 'Ask for help',
+          title: 'Report an issue',
           onBack: () => _back(context, widget.kit),
         ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(F1Space.gutter),
             children: [
-              if (widget.shipmentCode case final code?)
-                F1Panel(zones: [Text('About $code', style: F1Text.rowName)])
-              else ...[
-                Text('What is it about?', style: F1Text.label),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final t in SupportTopic.choices)
-                      F1ChoicePill(
-                        label: t.label,
-                        selected: t == _topic,
-                        onTap: () => setState(() => _topic = t),
-                      ),
+              if (widget.shipmentId case final id?) ...[
+                F1Panel(
+                  zones: [
+                    Text(
+                      'About ${widget.shipmentCode ?? 'your booking'}',
+                      style: F1Text.rowName,
+                    ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                ReportedIssues(
+                  desk: widget.kit.desk,
+                  home: widget.kit.home,
+                  fresh: widget.kit.fresh,
+                  shipmentId: id,
+                ),
+                const SizedBox(height: 16),
+              ] else if (_bookings.isNotEmpty || _draft.shipment != null) ...[
+                F1Panel(
+                  padding: EdgeInsets.zero,
+                  zones: [
+                    F1Row(
+                      title: 'Which booking?',
+                      sub: _draft.booking ?? 'Not about one booking',
+                      onTap: _pickBooking,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
               ],
+              Text('What is it about?', style: F1Text.label),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in _topics)
+                    F1ChoicePill(
+                      label: t.label,
+                      selected: t == _topic,
+                      onTap: () => _choose(() => _draft.topic = t.code),
+                    ),
+                ],
+              ),
               const SizedBox(height: 16),
               F1Field(
                 label: 'What is wrong?',
@@ -403,7 +673,7 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
                 inputFormatters: [LengthLimitingTextInputFormatter(2000)],
               ),
               const SizedBox(height: 16),
-              F1Button('Send', loading: _sending, onPressed: _send),
+              F1Button('Send to FLEET1', loading: _sending, onPressed: _send),
             ],
           ),
         ),
@@ -561,6 +831,16 @@ class _SupportTalkScreenState extends State<SupportTalkScreen> {
       if (r.reported case final q?) _reported(q),
       for (final m in r.messages)
         _bubble(m, r.topic == SupportTopic.api ? 'Your company' : 'You'),
+      if (r.status == SupportStatus.open &&
+          !r.messages.any((m) => m.fromFleet1))
+        F1Notice(
+          kind: F1NoticeKind.news,
+          icon: F1Icons.check,
+          title: 'FLEET1 has your issue',
+          body:
+              'The number is ${r.code}. You get a notification when FLEET1 '
+              'answers.',
+        ),
       if (r.status == SupportStatus.solved)
         const F1Notice(
           kind: F1NoticeKind.news,
