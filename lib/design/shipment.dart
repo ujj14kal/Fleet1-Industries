@@ -461,20 +461,38 @@ class F1TruckCard extends StatelessWidget {
   }
 }
 
-/// Goods, units and weight side by side. The first gets the most room. Put it
-/// in an `F1Panel` with no padding.
+/// Goods, units and weight side by side. The first gets the most room. More
+/// than three go on a second line, so that an amount is never cut in two. Put
+/// it in an `F1Panel` with no padding.
 class F1Specs extends StatelessWidget {
   const F1Specs(this.items, {super.key});
   final List<(String label, String value)> items;
 
   @override
-  Widget build(BuildContext context) => IntrinsicHeight(
+  Widget build(BuildContext context) {
+    final perLine = items.length == 4 ? 2 : 3;
+    return Column(
+      children: [
+        for (var at = 0; at < items.length; at += perLine)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: at == 0
+                  ? null
+                  : const Border(top: BorderSide(color: F1Colors.line)),
+            ),
+            child: _line(items.skip(at).take(perLine).toList()),
+          ),
+      ],
+    );
+  }
+
+  Widget _line(List<(String, String)> items) => IntrinsicHeight(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, (label, value)) in items.indexed)
           Expanded(
-            flex: i == 0 ? 3 : 2,
+            flex: i == 0 && items.length > 2 ? 5 : 4,
             child: Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
               decoration: BoxDecoration(
