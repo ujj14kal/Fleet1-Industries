@@ -61,10 +61,15 @@ class TestRepository extends SampleIndustryRepository {
   @override
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   }) async {
     await _gate();
-    return super.listNotifications(filter: filter, after: after);
+    return super.listNotifications(
+      filter: filter,
+      search: search,
+      after: after,
+    );
   }
 }
 
@@ -270,7 +275,7 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('load more pages while scrolling', (tester) async {
+    testWidgets('are read five at a time, and searched', (tester) async {
       for (var i = 0; i < 50; i++) {
         store.notify(
           'booking',
@@ -281,14 +286,16 @@ void main() {
       }
       await open(tester, '/m/notifications');
       expect(find.text('Note 49'), findsNothing);
-      await tester.scrollUntilVisible(
-        find.text('Note 49'),
-        400,
-        scrollable: find.byWidgetPredicate(
-          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-        ),
-      );
+      for (var i = 0; i < 20 && find.text('Note 49').evaluate().isEmpty; i++) {
+        await tap(tester, find.text('See next'));
+      }
       expect(find.text('Note 49'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'note 33');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Note 33'), findsOneWidget);
+      expect(find.text('Note 32'), findsNothing);
+      expect(find.text('See next'), findsNothing);
       await close(tester);
     });
 

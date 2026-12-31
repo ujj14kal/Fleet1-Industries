@@ -466,9 +466,14 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<Payment>> listPayments({
     String search = '',
+    int? days,
     PageCursor? after,
   }) async => _page(
-    _store.payments.where((p) => _has(search, [p.invoiceNumber, p.reference])),
+    _store.payments.where(
+      (p) =>
+          _has(search, [p.invoiceNumber, p.reference]) &&
+          (days == null || DateTime.now().difference(p.paidAt).inDays < days),
+    ),
     (p) => p.paidAt,
     (p) => p.id,
     after,
@@ -569,14 +574,17 @@ class SampleIndustryRepository implements IndustryRepository {
   @override
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   }) async => _page(
     _store.notifications.where(
-      (n) => switch (filter) {
-        NoticeFilter.all => true,
-        NoticeFilter.unread => !n.read,
-        _ => n.type == filter.name,
-      },
+      (n) =>
+          _has(search, [n.title, n.body]) &&
+          switch (filter) {
+            NoticeFilter.all => true,
+            NoticeFilter.unread => !n.read,
+            _ => n.type == filter.name,
+          },
     ),
     (n) => n.createdAt,
     (n) => n.id,

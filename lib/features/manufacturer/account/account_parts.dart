@@ -267,8 +267,7 @@ class _AccountSearchState extends State<AccountSearch> {
   );
 }
 
-/// Shows a [PagedController] in the kit. Like [PagedListView], it asks for the
-/// next page five rows before the end, and builds only the rows on screen.
+/// Shows a [PagedController] in the kit, a few cards at a time.
 class PagedCards<T> extends StatelessWidget {
   const PagedCards({
     super.key,
@@ -289,49 +288,39 @@ class PagedCards<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
-    builder: (context, _) {
-      final c = controller;
-      return RefreshIndicator(
-        color: F1Colors.navy,
-        onRefresh: onRefresh,
-        child: ListView.separated(
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-          itemCount: c.items.length + 2,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (_, i) {
-            if (i == 0) return header;
-            final row = i - 1;
-            if (row >= c.items.length - 5) _more();
-            return row < c.items.length ? itemBuilder(c.items[row]) : _end();
-          },
-        ),
-      );
-    },
+    builder: (context, _) => RefreshIndicator(
+      color: F1Colors.navy,
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              header,
+              for (final item in controller.rows) itemBuilder(item),
+              _end(),
+            ],
+          ),
+        ],
+      ),
+    ),
   );
-
-  void _more() {
-    // After an error, wait for the person to press Try again.
-    final c = controller;
-    if (!c.hasMore || c.loading || c.error != null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => c.loadMore());
-  }
 
   Widget _end() {
     final c = controller;
+    if (c.items.isNotEmpty) return PagedEnd(c);
     if (c.error != null) {
-      return LoadFailed(
-        c.error!,
-        onRetry: c.hasMore ? c.loadMore : () => onRefresh(),
-      );
+      return LoadFailed(c.error!, onRetry: () => onRefresh());
     }
-    if (c.items.isEmpty && c.loaded) return empty;
-    if (c.items.isNotEmpty && !c.hasMore) return const SizedBox.shrink();
+    if (c.loaded) return empty;
     return Column(
       spacing: 12,
       children: [
-        for (var i = 0; i < (c.items.isEmpty ? 3 : 1); i++)
+        for (var i = 0; i < 3; i++)
           const F1Skeleton(height: 76, radius: F1Radius.card),
       ],
     );

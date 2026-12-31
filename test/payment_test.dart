@@ -162,6 +162,8 @@ void main() {
     ]);
 
     await tap(tester, find.text('Open my bank'));
+    await tester.enterText(find.byType(TextField).last, 'state');
+    await settle(tester);
     expect(
       find.text('State Bank of India', skipOffstage: false),
       findsOneWidget,

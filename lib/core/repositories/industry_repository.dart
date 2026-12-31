@@ -188,7 +188,12 @@ abstract interface class IndustryRepository {
   });
 
   /// [search] is part of the invoice number or payment reference.
-  Future<PageOf<Payment>> listPayments({String search = '', PageCursor? after});
+  /// [days]: only payments of the last so many days.
+  Future<PageOf<Payment>> listPayments({
+    String search = '',
+    int? days,
+    PageCursor? after,
+  });
   Future<Invoice?> getInvoice(String id);
   Future<Invoice?> getInvoiceForShipment(String shipmentId);
 
@@ -212,6 +217,7 @@ abstract interface class IndustryRepository {
 
   Future<PageOf<AppNotification>> listNotifications({
     NoticeFilter filter = NoticeFilter.all,
+    String search = '',
     PageCursor? after,
   });
 

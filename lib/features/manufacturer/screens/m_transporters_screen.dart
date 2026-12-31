@@ -7,8 +7,11 @@ import '../../../core/config/app_config.dart';
 import '../../../core/models/order_transporter.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../design/design.dart';
+import '../../../shared/paging/pages.dart';
 import '../../../shared/widgets/fleet_map.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
+import '../../../shared/widgets/list_tools.dart' show matchesSearch;
+import '../account/account_parts.dart' show AccountSearch;
 import 'm_shipment_parts.dart';
 
 /// `1 order`, `302 orders`
@@ -29,6 +32,7 @@ class _MTransportersScreenState extends State<MTransportersScreen>
   List<OrderTruck> _trucks = const [];
   bool _gpsFailed = false;
   String? _chosen;
+  final _truckText = TextEditingController(), _text = TextEditingController();
   StreamSubscription<List<OrderTruck>>? _gps;
 
   @override
@@ -40,6 +44,8 @@ class _MTransportersScreenState extends State<MTransportersScreen>
   @override
   void dispose() {
     _gps?.cancel();
+    _truckText.dispose();
+    _text.dispose();
     super.dispose();
   }
 
@@ -161,63 +167,82 @@ class _MTransportersScreenState extends State<MTransportersScreen>
           _TruckPanel(chosen),
           const SizedBox(height: 12),
         ],
-        _truckChips(),
+        ..._truckList(),
         const SizedBox(height: 24),
       ],
       Text('Transporters', style: F1Text.heading),
       const SizedBox(height: 12),
-      F1Panel(
-        padding: EdgeInsets.zero,
-        zones: [for (final t in list) _TransporterRow(t)],
+      if (list.length > kRows) ..._find(_text, 'Name of the transporter'),
+      Pages(
+        items: [
+          for (final t in list)
+            if (matchesSearch(_text.text, [t.name])) t,
+        ],
+        of: _text.text,
+        builder: (rows) => rows.isEmpty
+            ? _nothing
+            : F1Panel(
+                padding: EdgeInsets.zero,
+                zones: [for (final t in rows) _TransporterRow(t)],
+              ),
       ),
     ];
   }
 
+  List<Widget> _find(TextEditingController text, String placeholder) => [
+    AccountSearch(
+      placeholder: placeholder,
+      controller: text,
+      onSearch: () => setState(() {}),
+    ),
+    const SizedBox(height: 12),
+  ];
+
+  static const _nothing = F1Empty(
+    icon: F1Icons.search,
+    title: 'Nothing matches',
+    body: 'Try another word.',
+  );
+
   /// The same trucks in words, also those that have sent no location, lie on
   /// top of each other on the map, or are in a build without a map.
-  Widget _truckChips() => SizedBox(
-    height: 40 + MediaQuery.textScalerOf(context).scale(38),
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      itemCount: _trucks.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
-      itemBuilder: (_, i) {
-        final t = _trucks[i], on = t.id == _chosen;
-        return Semantics(
-          button: true,
-          selected: on,
-          child: Material(
-            color: on ? F1Colors.navyTint : F1Colors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: F1Radius.md,
-              side: BorderSide(
-                color: on ? F1Colors.navy : F1Colors.line,
-                width: on ? 2 : 1,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _choose(t.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t.number, style: F1Text.rowName),
-                    Text(
-                      '${ordersText(t.orders)} · ${truckSeen(t)}',
-                      style: F1Text.sub,
+  List<Widget> _truckList() => [
+    if (_trucks.length > kBookings)
+      ..._find(_truckText, 'Truck, driver, transporter or city'),
+    Pages(
+      items: [
+        for (final t in _trucks)
+          if (matchesSearch(_truckText.text, [
+            t.number,
+            t.driverName,
+            t.transporterName,
+            t.to,
+          ]))
+            t,
+      ],
+      size: kBookings,
+      of: _truckText.text,
+      builder: (rows) => rows.isEmpty
+          ? _nothing
+          : F1Panel(
+              padding: EdgeInsets.zero,
+              zones: [
+                for (final t in rows)
+                  Semantics(
+                    selected: t.id == _chosen,
+                    child: F1Row(
+                      title: t.number,
+                      sub: '${ordersText(t.orders)} · ${truckSeen(t)}',
+                      trailing: t.id == _chosen
+                          ? const F1Icon(F1Icons.check, color: F1Colors.navy)
+                          : null,
+                      onTap: () => _choose(t.id),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             ),
-          ),
-        );
-      },
     ),
-  );
+  ];
 }
 
 /// What a truck's GPS says, in a few words.

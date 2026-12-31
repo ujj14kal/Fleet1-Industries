@@ -65,13 +65,13 @@ void main() {
 
   testWidgets('all and problems, live and test, page by page', (tester) async {
     await show(tester, size: const Size(360, 9000));
-    expect(find.text('Report a problem'), findsNWidgets(20));
-    await press(tester, find.text('Show more'));
-    expect(find.text('Report a problem'), findsNWidgets(40));
+    expect(find.text('Report a problem'), findsNWidgets(5));
     // The second page was full too, so there may be more. There is not.
-    await press(tester, find.text('Show more'));
-    expect(find.text('Report a problem'), findsNWidgets(40));
-    expect(find.text('Show more'), findsNothing);
+    for (var i = 0; i < 7; i++) {
+      await press(tester, find.text('See next'));
+      expect(find.text('Report a problem'), findsNWidgets(5));
+    }
+    expect(find.text('36–40 of 40'), findsOneWidget);
     await press(tester, find.text('Problems'));
     expect(find.text('Successful'), findsNothing);
     expect(find.text('Too late for this change'), findsWidgets);

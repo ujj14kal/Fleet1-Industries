@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/models/industry_models.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../design/design.dart';
+import '../../../shared/paging/pages.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/industry_widgets.dart' show goBack;
 import '../../../shared/widgets/list_tools.dart' show matchesSearch;
@@ -84,7 +85,7 @@ class _MLocationsScreenState extends State<MLocationsScreen>
   Widget _list() {
     final searching = _search.text.trim().isNotEmpty;
     final rows = <Widget Function()>[
-      if (_all.length >= 6)
+      if (_all.length > kBookings)
         () => Padding(
           padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: AccountSearch(
@@ -144,7 +145,20 @@ class _MLocationsScreenState extends State<MLocationsScreen>
                 : 'Save a place you often $use.',
           ),
         ),
-      for (final l in found) () => _card(l),
+      if (found.isNotEmpty)
+        () => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Pages(
+            items: found,
+            size: kBookings,
+            of: _search.text,
+            builder: (rows) => Column(
+              spacing: 12,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final l in rows) _card(l)],
+            ),
+          ),
+        ),
       () => Padding(
         padding: const EdgeInsets.only(bottom: 22),
         child: F1Button(
@@ -158,44 +172,41 @@ class _MLocationsScreenState extends State<MLocationsScreen>
     ];
   }
 
-  Widget _card(SavedLocation l) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: F1Panel(
-      padding: EdgeInsets.zero,
-      zones: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l.label, style: F1Text.name),
-              const SizedBox(height: 4),
-              Text('${l.address}, ${l.city} ${l.pincode}', style: F1Text.sub),
-              Text('${l.contactName} · ${l.phone}', style: F1Text.sub),
-            ],
-          ),
+  Widget _card(SavedLocation l) => F1Panel(
+    padding: EdgeInsets.zero,
+    zones: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.label, style: F1Text.name),
+            const SizedBox(height: 4),
+            Text('${l.address}, ${l.city} ${l.pincode}', style: F1Text.sub),
+            Text('${l.contactName} · ${l.phone}', style: F1Text.sub),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            children: [
-              for (final (word, onTap) in [
-                ('Edit', () => _edit(l.type, l)),
-                ('Delete', () => _delete(l)),
-              ])
-                Semantics(
-                  button: true,
-                  label: '$word ${l.label}',
-                  excludeSemantics: true,
-                  onTap: onTap,
-                  child: F1Link(word, onTap: onTap),
-                ),
-            ],
-          ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            for (final (word, onTap) in [
+              ('Edit', () => _edit(l.type, l)),
+              ('Delete', () => _delete(l)),
+            ])
+              Semantics(
+                button: true,
+                label: '$word ${l.label}',
+                excludeSemantics: true,
+                onTap: onTap,
+                child: F1Link(word, onTap: onTap),
+              ),
+          ],
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }

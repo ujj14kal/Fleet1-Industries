@@ -163,7 +163,7 @@ void main() {
       repo.noTotals = true;
       await open(tester, '/m/shipments');
       expect(chipOf(tester, 'All').count, isNull);
-      expect(find.byType(F1ShipmentRow), findsNWidgets(6));
+      expect(find.byType(F1ShipmentRow), findsNWidgets(3));
     });
 
     testWidgets('the tab in the address and the chip stay in step', (
@@ -175,7 +175,7 @@ void main() {
       expect(find.byType(F1ShipmentRow), findsNWidgets(3));
 
       await tap(tester, chip('All'));
-      expect(find.byType(F1ShipmentRow), findsNWidgets(6));
+      expect(find.byType(F1ShipmentRow), findsNWidgets(3));
       // The same link again must open its tab again.
       appRouter.go('/m/shipments?tab=2');
       await settle(tester);
@@ -195,7 +195,7 @@ void main() {
       await tap(tester, find.text('Show all'));
       expect(chipOf(tester, 'All').selected, isTrue);
       expect(find.text('zzzz'), findsNothing);
-      expect(find.byType(F1ShipmentRow), findsNWidgets(6));
+      expect(find.byType(F1ShipmentRow), findsNWidgets(3));
     });
 
     testWidgets('the search can be cleared', (tester) async {
@@ -204,7 +204,7 @@ void main() {
       await settle(tester);
       expect(find.byType(F1ShipmentRow), findsOneWidget);
       await tap(tester, find.byTooltip('Clear search'));
-      expect(find.byType(F1ShipmentRow), findsNWidgets(6));
+      expect(find.byType(F1ShipmentRow), findsNWidgets(3));
     });
 
     testWidgets('grey shapes while loading, then pull to refresh', (
@@ -224,7 +224,7 @@ void main() {
         1000,
       );
       await settle(tester);
-      expect(find.byType(F1ShipmentRow), findsNWidgets(7));
+      expect(find.byType(F1ShipmentRow), findsNWidgets(3));
       expect(chipOf(tester, 'All').count, 7);
     });
 
@@ -236,15 +236,16 @@ void main() {
       }
       repo.noMorePages = true;
       await open(tester, '/m/shipments');
-      for (var i = 0; i < 4; i++) {
-        await tester.drag(find.byType(ListView), const Offset(0, -1000));
-        await settle(tester);
+      // Twenty are here. The rows after them cannot be fetched.
+      for (var i = 0; i < 6; i++) {
+        await tap(tester, find.text('See next'));
       }
       expect(find.text('Try again'), findsOneWidget);
       expect(find.byType(F1ShipmentRow), findsWidgets);
       repo.noMorePages = false;
       await tap(tester, find.text('Try again'));
       expect(find.text('Try again'), findsNothing);
+      expect(find.byType(F1ShipmentRow), findsNWidgets(3));
     });
 
     testWidgets('a new company sees where shipments will be', (tester) async {
