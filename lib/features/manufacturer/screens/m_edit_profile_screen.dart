@@ -72,10 +72,23 @@ class _EditProfileState extends State<_EditProfile> {
   late final _name = TextEditingController(text: _old.fullName);
   late final _phone = TextEditingController(text: tenDigits(_old.phone ?? ''));
   late final _company = TextEditingController(text: _old.companyName);
-  late final _address = TextEditingController(text: _old.company.address);
-  late final _city = TextEditingController(text: _old.company.city);
-  late final _state = TextEditingController(text: _old.company.state);
-  late final _pincode = TextEditingController(text: _old.company.pincode);
+
+  /// Only when the company has no address of its own. The owner saves it.
+  late final _quoted = _old.isOwner && _old.company.address == null
+      ? _old.company.suggested
+      : null;
+  late final _address = TextEditingController(
+    text: _old.company.address ?? _quoted?.address,
+  );
+  late final _city = TextEditingController(
+    text: _old.company.city ?? _quoted?.city,
+  );
+  late final _state = TextEditingController(
+    text: _old.company.state ?? _quoted?.state,
+  );
+  late final _pincode = TextEditingController(
+    text: _old.company.pincode ?? _quoted?.pincode,
+  );
   late final _gstin = TextEditingController(text: _old.company.gstin);
   late bool? _gst = _old.company.gstRegistered;
   Map<String, String> _errors = const {};
@@ -267,6 +280,13 @@ class _EditProfileState extends State<_EditProfile> {
     return [
       const SizedBox(height: 20),
       const F1ListHead('Company on bills'),
+      if (_quoted case final quoted?) ...[
+        F1Notice(
+          title: 'Address filled in from your quotation ${quoted.quotation}',
+          body: 'Check it and correct it if needed, then save.',
+        ),
+        gap,
+      ],
       F1Field(
         label: 'Company',
         controller: _company,

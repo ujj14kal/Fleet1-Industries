@@ -150,6 +150,10 @@ class _PlaceSearchState extends State<_PlaceSearch> {
       if (!mounted || ask != _asked) return;
       // Keeps the name of a factory or shop, which the address leaves out.
       final named = p.address.toLowerCase().contains(match.title.toLowerCase());
+      final same = [
+        for (final l in _saved ?? const <SavedLocation>[])
+          if (l.placeId == p.placeId) l,
+      ];
       Navigator.pop(
         context,
         PickedPlace(
@@ -159,6 +163,8 @@ class _PlaceSearchState extends State<_PlaceSearch> {
           city: p.city,
           state: p.state,
           saved: _old,
+          // With two contacts at one place, nobody knows which one is meant.
+          known: same.length == 1 ? same.single : null,
         ),
       );
     } catch (e) {

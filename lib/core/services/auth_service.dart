@@ -14,6 +14,7 @@ import '../models/industry_models.dart' show TeamRole;
 import '../models/profile_model.dart';
 import '../repositories/backend_call.dart';
 import '../repositories/industry_repository.dart';
+import 'booking_draft.dart';
 import 'session_service.dart';
 
 class AuthService {
@@ -131,6 +132,7 @@ class AuthService {
   // ── Sign Out ──────────────────────────────────────────────
   static Future<void> signOut() async {
     profile.value = null;
+    await BookingDraft.clear();
     if (AppConfig.useSampleData) {
       SampleStore.instance.signOut();
       return;
@@ -217,6 +219,18 @@ class AuthService {
             ),
           );
     return _putCompany(saved);
+  }
+
+  /// The owner says that the details on the bills are correct.
+  static Future<void> reviewCompany() async {
+    if (AppConfig.useSampleData) {
+      _putCompany(SampleStore.instance.profile!.company.asReviewed);
+      return;
+    }
+    final json = await backendCall(
+      () => _client.rpc<dynamic>('review_company_profile'),
+    );
+    _putCompany(CompanyProfile.fromJson(_map(json)));
   }
 
   /// A new name for the company. FLEET1, transporters and new bills see it too.

@@ -27,12 +27,12 @@ class _GalleryState extends State<Gallery> {
       children: [
         F1Header.bar(
           title: 'New shipment',
-          subtitle: 'Step 3 of 4 · Truck',
+          subtitle: 'Step 4 of 4 · Truck',
           onBack: () {},
           child: const F1Road(
             onNavy: true,
-            stops: ['Route', 'Load', 'Truck', 'Receiver'],
-            index: 2,
+            stops: ['Pickup', 'Delivery', 'Load', 'Truck'],
+            index: 3,
           ),
         ),
         Expanded(

@@ -116,8 +116,8 @@ void main() {
     expect(find.text('Change ${booked.displayCode}'), findsOneWidget);
     expect(find.text('Plot 7, Okhla'), findsOneWidget);
     await tap(t, 'Next');
-    await t.enterText(field('Units'), '3');
     await tap(t, 'Next');
+    await t.enterText(field('Units'), '3');
     await tap(t, 'Next');
     await tap(t, 'Review');
   }
@@ -162,9 +162,9 @@ void main() {
     await details(t);
     await tap(t, 'Change booking');
     await tap(t, 'Next');
+    await tap(t, 'Next');
     await t.enterText(field('Units'), '3');
     store.askToCancel(booked.id, 'x'); // No longer to be changed.
-    await tap(t, 'Next');
     await tap(t, 'Next');
     await tap(t, 'Review');
     expect(find.text('Your changes were not saved'), findsOneWidget);
@@ -225,24 +225,24 @@ void main() {
     await t.tap(find.text('Choose pickup address'), warnIfMissed: false);
     await settle(t);
     await tap(t, 'Main warehouse');
+    await t.tap(field('Pickup date'));
+    await settle(t);
+    await tap(t, 'OK');
+    await tap(t, 'Next');
     await t.tap(find.text('Choose delivery address'), warnIfMissed: false);
     await settle(t);
     await t.enterText(find.byType(TextField).last, 'Mumbai');
     await t.pump(const Duration(milliseconds: 500));
     await settle(t);
     await tap(t, 'Sample address, Mumbai');
-    await t.tap(field('Pickup date'));
-    await settle(t);
-    await tap(t, 'OK');
+    await t.enterText(field('Receiver name'), 'Sample Traders');
+    await t.enterText(field('Phone'), '9000000002');
     await tap(t, 'Next');
     await t.enterText(field('Goods'), 'Auto parts');
     await t.enterText(field('Units'), '2');
     await t.enterText(field('Total weight'), '500');
     await t.enterText(field('Value of the goods'), '900');
     await tap(t, 'Next');
-    await tap(t, 'Next');
-    await t.enterText(field('Name'), 'Sample Traders');
-    await t.enterText(field('Phone'), '9000000002');
     await tap(t, 'Review');
     final before = store.shipments.length;
     await repo.saveLocation(

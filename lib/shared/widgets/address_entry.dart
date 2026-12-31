@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/models/industry_models.dart';
 import '../../core/models/place.dart';
 import '../../design/design.dart';
 import '../constants/cities.dart';
@@ -58,8 +59,8 @@ class AddressEntry {
     return text.isEmpty ? null : text;
   }
 
-  void use(PickedPlace p) {
-    if (p.saved case final l?) {
+  void use(PickedPlace p, {SavedLocation? from}) {
+    if (from ?? p.saved case final l?) {
       details.text = l.instructions ?? '';
     } else if (placeId != null && placeId != p.placeId) {
       // The gate of another place would mislead the driver.
@@ -149,6 +150,7 @@ class AddressField extends StatelessWidget {
   final String label;
   final AddressEntry entry;
   final String? error;
+  final String placeholder;
   final VoidCallback onTap;
   const AddressField({
     super.key,
@@ -156,12 +158,13 @@ class AddressField extends StatelessWidget {
     required this.entry,
     required this.onTap,
     this.error,
+    this.placeholder = 'Search on Google Maps',
   });
 
   @override
   Widget build(BuildContext context) => F1Field(
     label: label,
-    placeholder: 'Search on Google Maps',
+    placeholder: placeholder,
     controller: entry.address,
     error: error,
     minLines: 1,

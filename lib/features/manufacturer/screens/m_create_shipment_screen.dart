@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,8 @@ import '../../../core/models/place.dart';
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
 import '../../../core/repositories/request_key.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/booking_draft.dart';
 import '../../../design/design.dart';
 import '../../../shared/constants/cities.dart';
 import '../../../shared/constants/truck_catalogue.dart';
@@ -21,6 +25,8 @@ import '../../../shared/widgets/weight_rule_link.dart';
 import 'create_shipment/create_pieces.dart';
 import '../account/account_parts.dart' show confirmSheet;
 import 'm_booking_review_screen.dart';
+import 'm_check_company_screen.dart';
+import 'm_edit_profile_screen.dart' show tenDigits;
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
 const kMaxPackages = 1000;
@@ -28,7 +34,8 @@ const kMaxPackages = 1000;
 /// Around the full load threshold, both ways to travel are fine.
 bool _bothWork(double kg) => kg >= 4000 && kg <= 6000;
 
-/// The booking form in four steps. Everything typed lives here, not in the
+/// The booking form in four steps. Each asks for all there is to know about one
+/// thing, so that no address or person comes up twice. Everything typed lives here, not in the
 /// steps, so going back and forth keeps it.
 class MCreateTab extends StatefulWidget {
   /// Starting values from the address. Used once, then taken off it.
@@ -59,6 +66,9 @@ class _Stop {
   final place = AddressEntry();
   bool save = false;
 
+  /// Name and phone came from the person's own profile, and nobody changed them.
+  bool mine = false;
+
   /// The saved location this was filled from.
   SavedLocation? saved;
 
@@ -69,7 +79,53 @@ class _Stop {
     phone.clear();
     place.clear();
     save = false;
+    mine = false;
     saved = null;
+  }
+
+  /// The person who books is the contact until they say otherwise.
+  void useMe() {
+    final me = AuthService.profile.value;
+    if (me == null || name.text.isNotEmpty || phone.text.isNotEmpty) return;
+    final number = tenDigits(me.phone ?? '');
+    name.text = me.fullName?.trim() ?? '';
+    phone.text = RegExp(r'^\d{10}$').hasMatch(number) ? number : '';
+    mine = name.text.isNotEmpty || phone.text.isNotEmpty;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'name': name.text,
+    'phone': phone.text,
+    'mine': mine,
+    'save': save,
+    'address': place.address.text,
+    'pincode': place.pincode.text,
+    'city': place.city,
+    'state': place.state,
+    'place': place.placeId,
+    'ask': place.askPincode,
+    'details': place.details.text,
+    if (saved case final l?) 'saved': l.toJson(),
+  };
+
+  void restore(Map<String, dynamic> j) {
+    fill(
+      name: j['name'] as String?,
+      phone: j['phone'] as String?,
+      address: j['address'] as String?,
+      pincode: j['pincode'] as String?,
+      city: j['city'] as String?,
+      state: j['state'] as String?,
+      placeId: j['place'] as String?,
+      details: j['details'] as String?,
+    );
+    place.askPincode = j['ask'] == true;
+    mine = j['mine'] == true;
+    save = j['save'] == true;
+    saved = switch (j['saved']) {
+      final Map<String, dynamic> l => SavedLocation.fromJson(l),
+      _ => null,
+    };
   }
 
   void dispose() {
@@ -133,6 +189,7 @@ class _Stop {
 
   void use(SavedLocation l) {
     saved = l;
+    mine = false;
     name.text = l.contactName;
     phone.text = l.phone;
   }
@@ -189,7 +246,7 @@ class _Stop {
 }
 
 class _MCreateTabState extends State<MCreateTab> {
-  static const _steps = ['Route', 'Load', 'Truck', 'Receiver'];
+  static const _steps = ['Pickup', 'Delivery', 'Load', 'Truck'];
 
   final _goods = TextEditingController();
   final _units = TextEditingController();
@@ -234,12 +291,80 @@ class _MCreateTabState extends State<MCreateTab> {
   @override
   void initState() {
     super.initState();
+    _life = AppLifecycleListener(onHide: _keep);
     if (widget.editing case final s?) {
       _fillFrom(s);
       _before = _booking();
     } else {
+      _pickup.useMe();
       _useStartingValues();
+      _restore();
     }
+  }
+
+  // ── Kept on the phone ────────────────────────────────────
+  /// The phone may close the app while it is in the background.
+  late final AppLifecycleListener _life;
+
+  /// Confirm was pressed for what is in the form. It must not come back as a
+  /// new booking when the app is closed before the answer.
+  bool _sent = false;
+
+  Map<String, dynamic> _form() => {
+    'pickup': _pickup.toJson(),
+    'delivery': _delivery.toJson(),
+    'goods': _goods.text,
+    'units': _units.text,
+    'weight': _weight.text,
+    'value': _value.text,
+    'eway': _eway.text,
+    'packaging': _packaging,
+    'load': _loadType,
+    'truck': _truckId,
+    'date': _pickupDate?.toIso8601String(),
+  };
+
+  void _keep() {
+    final me = AuthService.profile.value;
+    if (widget.editing != null || _sent || me == null || !_begun) return;
+    BookingDraft.save(me.id, _form());
+  }
+
+  Future<void> _restore() async {
+    final me = AuthService.profile.value;
+    if (me == null) return;
+    final asked = (
+      widget.initialLoadType,
+      widget.initialFrom,
+      widget.initialTo,
+    );
+    final before = jsonEncode(_form());
+    final kept = await BookingDraft.load(me.id);
+    // What the person did meanwhile counts more.
+    if (kept == null || !mounted || jsonEncode(_form()) != before) return;
+    setState(() {
+      try {
+        _pickup.restore(kept['pickup'] as Map<String, dynamic>);
+        _delivery.restore(kept['delivery'] as Map<String, dynamic>);
+        _goods.text = kept['goods'] as String;
+        _units.text = kept['units'] as String;
+        _weight.text = kept['weight'] as String;
+        _value.text = kept['value'] as String;
+        _eway.text = kept['eway'] as String;
+        _packaging = kept['packaging'] as String;
+        _loadType = kept['load'] as String;
+        _truckId = kept['truck'] as String?;
+        _pickupDate = DateTime.tryParse(kept['date'] as String? ?? '');
+        _dateText.text = switch (_pickupDate) {
+          final d? => formatDate(d),
+          null => '',
+        };
+      } catch (_) {
+        _reset(); // From another version of the app.
+      }
+      // A trip asked for on the home page replaces only the addresses.
+      _putStartingValues(asked.$1, asked.$2, asked.$3);
+    });
   }
 
   void _fillFrom(ShipmentModel s) {
@@ -338,6 +463,7 @@ class _MCreateTabState extends State<MCreateTab> {
 
   @override
   void dispose() {
+    _life.dispose();
     for (final c in [_goods, _units, _weight, _value, _eway, _dateText]) {
       c.dispose();
     }
@@ -355,25 +481,7 @@ class _MCreateTabState extends State<MCreateTab> {
         widget.initialTo == null) {
       return;
     }
-    if (type == 'part_load' || type == 'full_load') {
-      _loadType = type!;
-      if (!_full) _truckId = null;
-    }
-    for (final (stop, asked) in [
-      (_pickup, widget.initialFrom),
-      (_delivery, widget.initialTo),
-    ]) {
-      final wanted = asked?.trim() ?? '';
-      if (wanted.isEmpty) continue;
-      final city = kCities.keys
-          .where((c) => c.toLowerCase() == wanted.toLowerCase())
-          .firstOrNull;
-      if (city != null && city == stop.city) continue;
-      // An address in another city does not belong to this trip.
-      stop.place.clear();
-      stop.saved = null;
-      stop.place.city = city;
-    }
+    _putStartingValues(type, widget.initialFrom, widget.initialTo);
     // From the top, so that every step is checked against the new values.
     _step = 0;
     _errors = {};
@@ -387,13 +495,39 @@ class _MCreateTabState extends State<MCreateTab> {
     });
   }
 
+  void _putStartingValues(String? type, String? from, String? to) {
+    if (type == 'part_load' || type == 'full_load') {
+      _loadType = type!;
+      if (!_full) _truckId = null;
+    }
+    for (final (stop, asked) in [(_pickup, from), (_delivery, to)]) {
+      final wanted = asked?.trim() ?? '';
+      if (wanted.isEmpty) continue;
+      final city = kCities.keys
+          .where((c) => c.toLowerCase() == wanted.toLowerCase())
+          .firstOrNull;
+      if (city != null && city == stop.city) continue;
+      // An address in another city does not belong to this trip.
+      stop.place.clear();
+      stop.saved = null;
+      stop.place.city = city;
+    }
+  }
+
   Future<void> _chooseAddress(_Stop stop) async {
     final picked = await stop.place.choose(context, stop.type, showSaved: true);
     if (picked == null || !mounted) return;
+    // A contact that the person typed is never replaced by one they did not
+    // choose.
+    final free =
+        stop.mine ||
+        (stop.name.text.trim().isEmpty && stop.phone.text.trim().isEmpty);
+    final from = picked.saved ?? (free ? picked.known : null);
     setState(() {
-      stop.saved = picked.saved;
-      if (picked.saved case final l?) {
-        stop.use(l);
+      stop.saved = from;
+      if (from != null) {
+        stop.use(from);
+        stop.place.use(picked, from: from);
         stop.save = false;
       }
       _errors = {};
@@ -440,7 +574,6 @@ class _MCreateTabState extends State<MCreateTab> {
         final today = DateUtils.dateOnly(DateTime.now());
         return {
           ..._pickup.whereProblems(),
-          ..._delivery.whereProblems(),
           ..._pickup.whoProblems(),
           if (_pickupDate == null)
             'date': 'Choose a pickup date.'
@@ -448,6 +581,8 @@ class _MCreateTabState extends State<MCreateTab> {
             'date': 'The pickup date has passed. Choose a new one.',
         };
       case 1:
+        return {..._delivery.whereProblems(), ..._delivery.whoProblems()};
+      case 2:
         final units = int.tryParse(_units.text.trim()) ?? 0;
         return {
           if (_goods.text.trim().isEmpty) 'goods': 'Describe the goods.',
@@ -464,10 +599,8 @@ class _MCreateTabState extends State<MCreateTab> {
           if (_eway.text.isNotEmpty && _eway.text.length != 12)
             'eway': 'An e-way bill number has 12 digits.',
         };
-      case 2:
-        return {if (_full && _truckId == null) 'truck': 'Choose a truck.'};
       default:
-        return {..._delivery.whereProblems(), ..._delivery.whoProblems()};
+        return {if (_full && _truckId == null) 'truck': 'Choose a truck.'};
     }
   }
 
@@ -479,6 +612,7 @@ class _MCreateTabState extends State<MCreateTab> {
       _refusal = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _keep();
   }
 
   void _back() {
@@ -509,10 +643,8 @@ class _MCreateTabState extends State<MCreateTab> {
 
   Future<void> _next() async {
     if (_checking || !_passes(_step)) return;
-    if (_step == 3) return _review();
-    final from = _step;
-    if (from == 2 && !await _checkLoadType()) return;
-    if (mounted && _step == from) _goTo(from + 1);
+    if (_step < 3) return _goTo(_step + 1);
+    if (await _checkLoadType() && mounted && _step == 3) return _review();
   }
 
   /// Warns when the weight suits the other booking type better.
@@ -600,6 +732,10 @@ class _MCreateTabState extends State<MCreateTab> {
     try {
       if (old == null) {
         quote = await industryRepository.quoteBooking(booking);
+        // Another owner may have checked the company by now.
+        if (AuthService.profile.value?.company.reviewed == false) {
+          await AuthService.refreshCompany().catchError((_) {});
+        }
       } else {
         // Both at once: whether it may still be changed, and the new details.
         final ShipmentModel? now;
@@ -639,6 +775,8 @@ class _MCreateTabState extends State<MCreateTab> {
       if (mounted) setState(() => _checking = false);
     }
     if (!mounted) return;
+    if (old == null && !await companyChecked(context)) return;
+    if (!mounted) return;
     final root = Navigator.of(context, rootNavigator: true);
     final result = await root.push<Object>(
       MaterialPageRoute(
@@ -647,7 +785,13 @@ class _MCreateTabState extends State<MCreateTab> {
           booking: booking,
           editing: old,
           changed: changed,
-          recheck: old == null ? () => _newerPlaces(booking) : null,
+          recheck: old != null
+              ? null
+              : () {
+                  _sent = true;
+                  BookingDraft.clear();
+                  return _newerPlaces(booking);
+                },
         ),
       ),
     );
@@ -655,6 +799,7 @@ class _MCreateTabState extends State<MCreateTab> {
       if (result != null && mounted) Navigator.pop(context, result);
       return;
     }
+    _sent = false;
     final shipment = result as ShipmentModel?;
     if (shipment == null || !mounted) return; // Went back to edit.
     final toSave = [?_pickup.toSave(), ?_delivery.toSave()];
@@ -749,6 +894,8 @@ class _MCreateTabState extends State<MCreateTab> {
     }
     _pickup.clear();
     _delivery.clear();
+    _pickup.useMe();
+    BookingDraft.clear();
     _truckId = null;
     _pickupDate = null;
     _packaging = 'Box';
@@ -764,8 +911,7 @@ class _MCreateTabState extends State<MCreateTab> {
             for (final c in [_goods, _units, _weight, _value, _eway]) c.text,
             for (final stop in [_pickup, _delivery]) ...[
               stop.city ?? '',
-              stop.name.text,
-              stop.phone.text,
+              if (!stop.mine) ...[stop.name.text, stop.phone.text],
             ],
           ].any((text) => text.trim().isNotEmpty));
 
@@ -799,10 +945,10 @@ class _MCreateTabState extends State<MCreateTab> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ...switch (_step) {
-              0 => _route(),
-              1 => _load(),
-              2 => _truck(),
-              _ => _receiver(),
+              0 => _from(),
+              1 => _to(),
+              2 => _load(),
+              _ => _truck(),
             },
             if (_begun) ...[
               const SizedBox(height: 24),
@@ -901,13 +1047,13 @@ class _MCreateTabState extends State<MCreateTab> {
       if (units != null) '$units ${units == 1 ? 'unit' : 'units'}',
     ].join(' · ');
     final (title, sub) = switch (_step) {
-      0 => (
+      0 || 1 => (
         from == null && to == null
             ? 'Your route'
             : '${from ?? '…'} → ${to ?? '…'}',
         'Pickup and delivery',
       ),
-      1 => (
+      2 => (
         _goods.text.trim().isEmpty ? 'Your goods' : _goods.text.trim(),
         load.isEmpty ? 'Weight and units' : load,
       ),
@@ -1008,8 +1154,29 @@ class _MCreateTabState extends State<MCreateTab> {
     ),
   );
 
-  Widget _name(_Stop stop, String label) =>
-      _field('name', label, stop.name, placeholder: 'Full name');
+  Widget _address(_Stop stop, String label) => _mark(
+    '${stop.type} address',
+    AddressField(
+      label: label,
+      entry: stop.place,
+      placeholder: stop.city == null
+          ? 'Choose ${stop.type} address'
+          : 'Choose address in ${stop.city}',
+      error: _errors['${stop.type} address'],
+      onTap: () => _chooseAddress(stop),
+    ),
+  );
+
+  Widget _name(_Stop stop, String label) => _field(
+    'name',
+    label,
+    stop.name,
+    placeholder: 'Full name',
+    hint: stop.mine
+        ? 'From your profile. Change it if somebody else hands over the goods.'
+        : null,
+    onChanged: () => stop.mine = false,
+  );
 
   Widget _phone(_Stop stop, {bool last = false}) => _field(
     'phone',
@@ -1020,6 +1187,7 @@ class _MCreateTabState extends State<MCreateTab> {
     keyboard: TextInputType.phone,
     only: const [PhoneFormatter()],
     last: last,
+    onChanged: () => stop.mine = false,
   );
 
   Widget _saveCheck(_Stop stop, String label) => F1Check(
@@ -1030,56 +1198,49 @@ class _MCreateTabState extends State<MCreateTab> {
 
   static const _gap = SizedBox(height: 16);
 
-  // ── Step 1: Route ────────────────────────────────────────
-  List<Widget> _route() {
-    final wrong = [?_errors['pickup address'], ?_errors['delivery address']];
-    String ask(_Stop stop) => stop.city == null
-        ? 'Choose ${stop.type} address'
-        : 'Choose address in ${stop.city}';
-    return [
-      _ask('Where is it going?'),
-      _mark(
-        _errors.containsKey('pickup address')
-            ? 'pickup address'
-            : 'delivery address',
-        F1RouteField(
-          from: _pickup.place.address,
-          to: _delivery.place.address,
-          fromLabel: 'Pickup address',
-          toLabel: 'Delivery address',
-          fromPlaceholder: ask(_pickup),
-          toPlaceholder: ask(_delivery),
-          onTapFrom: () => _chooseAddress(_pickup),
-          onTapTo: () => _chooseAddress(_delivery),
-          error: wrong.isNotEmpty,
-        ),
-      ),
-      for (final w in wrong) _Wrong(w),
-      _extras(_pickup),
-      _extras(_delivery),
-      const SizedBox(height: F1Space.s32),
-      const F1ListHead('Pickup details'),
-      AddressDetailsField(_pickup.place),
+  // ── Step 1: Pickup ───────────────────────────────────────
+  List<Widget> _from() => [
+    _ask('Where do we pick it up?'),
+    _address(_pickup, 'Pickup address'),
+    _extras(_pickup),
+    _gap,
+    AddressDetailsField(_pickup.place),
+    _gap,
+    _name(_pickup, 'Contact name'),
+    _gap,
+    _phone(_pickup),
+    _gap,
+    _field(
+      'date',
+      'Pickup date',
+      _dateText,
+      placeholder: 'Choose a date',
+      onTap: _pickDate,
+    ),
+    if (_pickup.saved == null && widget.editing == null) ...[
       _gap,
-      _name(_pickup, 'Contact name'),
-      _gap,
-      _phone(_pickup),
-      _gap,
-      _field(
-        'date',
-        'Pickup date',
-        _dateText,
-        placeholder: 'Choose a date',
-        onTap: _pickDate,
-      ),
-      if (_pickup.saved == null && widget.editing == null) ...[
-        _gap,
-        _saveCheck(_pickup, 'Save this pickup location'),
-      ],
-    ];
-  }
+      _saveCheck(_pickup, 'Save this pickup location'),
+    ],
+  ];
 
-  // ── Step 2: Load ─────────────────────────────────────────
+  // ── Step 2: Delivery ─────────────────────────────────────
+  List<Widget> _to() => [
+    _ask('Where is it going?'),
+    _address(_delivery, 'Delivery address'),
+    _extras(_delivery),
+    _gap,
+    AddressDetailsField(_delivery.place),
+    _gap,
+    _name(_delivery, 'Receiver name'),
+    _gap,
+    _phone(_delivery, last: true),
+    if (_delivery.saved == null && widget.editing == null) ...[
+      _gap,
+      _saveCheck(_delivery, 'Save this receiver'),
+    ],
+  ];
+
+  // ── Step 3: Load ─────────────────────────────────────────
   List<Widget> _load() {
     final tooHeavy = partLoadOverweightReason(_weightKg);
     return [
@@ -1185,7 +1346,7 @@ class _MCreateTabState extends State<MCreateTab> {
     ];
   }
 
-  // ── Step 3: Truck ────────────────────────────────────────
+  // ── Step 4: Truck ────────────────────────────────────────
   List<Widget> _truck() {
     final kg = _weightKg;
     final partBest = kg < kFullLoadThresholdKg;
@@ -1231,6 +1392,18 @@ class _MCreateTabState extends State<MCreateTab> {
         ),
       ],
       if (_full) ..._truckList(kg),
+      if (_refusal != null) ...[
+        _gap,
+        _mark(
+          'refusal',
+          F1Notice(
+            title: 'We could not check this booking',
+            body: _refusal,
+            kind: F1NoticeKind.error,
+          ),
+        ),
+        if (_tooHeavy) const WeightRuleLink(),
+      ],
     ];
   }
 
@@ -1301,43 +1474,6 @@ class _MCreateTabState extends State<MCreateTab> {
       child: card,
     );
   }
-
-  // ── Step 4: Receiver ─────────────────────────────────────
-  List<Widget> _receiver() => [
-    _ask('Who receives it?'),
-    _mark(
-      'delivery address',
-      AddressField(
-        label: 'Delivery address',
-        entry: _delivery.place,
-        error: _errors['delivery address'],
-        onTap: () => _chooseAddress(_delivery),
-      ),
-    ),
-    _extras(_delivery),
-    _gap,
-    AddressDetailsField(_delivery.place),
-    _gap,
-    _name(_delivery, 'Name'),
-    _gap,
-    _phone(_delivery, last: true),
-    if (_delivery.saved == null && widget.editing == null) ...[
-      _gap,
-      _saveCheck(_delivery, 'Save this receiver'),
-    ],
-    if (_refusal != null) ...[
-      _gap,
-      _mark(
-        'refusal',
-        F1Notice(
-          title: 'We could not check this booking',
-          body: _refusal,
-          kind: F1NoticeKind.error,
-        ),
-      ),
-      if (_tooHeavy) const WeightRuleLink(),
-    ],
-  ];
 }
 
 /// A problem with a choice, in the same look as under a text field.
