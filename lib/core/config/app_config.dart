@@ -11,7 +11,8 @@ class AppConfig {
   /// once the backend is ready (see docs/BACKEND_TODO.md).
   static const bool useSampleData = bool.fromEnvironment(
     'USE_SAMPLE_DATA',
-    defaultValue: true,
+    // An app for a phone is the real one, also when somebody forgets the switch.
+    defaultValue: !bool.fromEnvironment('dart.vm.product'),
   );
 
   /// Whether this build has a Google Maps key. The same value reaches Android's
