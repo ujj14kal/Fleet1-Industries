@@ -28,16 +28,23 @@ class PushNotices {
   /// One arrived while the app is open. Android shows nothing then.
   final void Function(PhoneNews news) arrived;
 
-  bool _on = false, _saved = false, _listening = false;
+  /// True while the person's phone keeps this app's notifications back.
+  final ValueNotifier<bool> off = ValueNotifier(false);
+
+  bool _on = false, _saved = false, _listening = false, _asked = false;
   String? _token;
 
   /// For a person who is signed in and sees their first page. May be called
-  /// again, which helps after a lost connection.
+  /// again, which helps after a lost connection and after the settings.
   Future<void> start() async {
     final phone = _phone;
-    if (phone == null || (_on && _saved)) return;
-    _on = true;
+    if (phone == null) return;
     try {
+      if (_on && _saved) {
+        off.value = !await phone.allowed();
+        return;
+      }
+      _on = true;
       await phone.ready();
       if (!_listening) {
         _listening = true;
@@ -47,6 +54,13 @@ class PushNotices {
       }
       final first = await phone.openedWith();
       if (first != null && _on) open(first);
+      // The phone asks once. After a no, a notice in the app stays.
+      if (!await phone.allowed() && !_asked) {
+        _asked = true;
+        await phone.ask();
+      }
+      off.value = !await phone.allowed();
+      if (off.value) return;
       final token = await phone.token();
       if (token != null) await _save(token);
     } catch (e) {
@@ -64,7 +78,7 @@ class PushNotices {
   /// Before signing out, while the server still knows the person.
   Future<void> stop() async {
     final token = _token;
-    _on = _saved = false;
+    _on = _saved = off.value = false;
     _token = null;
     if (token == null) return;
     const limit = Duration(seconds: 3);

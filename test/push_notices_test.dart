@@ -14,6 +14,16 @@ class FakePhone implements PhoneMessages {
 
   @override
   Future<void> ready() async {}
+  bool allows = true, saysYes = false;
+  int asked = 0;
+  @override
+  Future<bool> allowed() async => allows;
+  @override
+  Future<void> ask() async {
+    asked++;
+    allows = saysYes;
+  }
+
   @override
   Future<String?> token() async => address;
   @override
@@ -92,10 +102,21 @@ void main() {
   });
 
   test('the person said no, or there are no notifications', () async {
-    phone.address = null;
+    phone.allows = false;
     await push.start();
-    await push.stop();
+    await push.start(); // back in the app
+    expect(phone.asked, 1);
+    expect(push.off.value, isTrue);
     expect(log, isEmpty);
+    phone.allows = true; // turned on in the settings
+    await push.start();
+    expect(push.off.value, isFalse);
+    expect(log, ['save phone-1']);
+    phone.allows = false; // and off again later
+    await push.start();
+    expect(push.off.value, isTrue);
+    await push.stop();
+    expect(push.off.value, isFalse);
     final none = PushNotices(
       null,
       save: (_) => fail('no'),

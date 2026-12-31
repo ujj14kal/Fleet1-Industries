@@ -14,6 +14,7 @@ import '../../../shared/constants/cities.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart' show formatRupees;
+import '../../../shared/widgets/notifications_off.dart';
 import 'home/city_picker.dart';
 import 'm_edit_profile_screen.dart';
 import 'm_shipment_parts.dart';
@@ -263,6 +264,7 @@ class _MHomeTabState extends State<MHomeTab> with FreshWhenSeen {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_canBook) ...[_bookingCard(), const SizedBox(height: 24)],
+          const NotificationsOffNotice(),
           if (_profile case final p? when !p.company.isComplete) ...[
             ProfileBanner(p, onOpen: p.isOwner ? _completeProfile : null),
             const SizedBox(height: 24),

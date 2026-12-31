@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,5 +21,11 @@ class MainActivity : FlutterActivity() {
                 NotificationChannel("news", "Bookings and trips", NotificationManager.IMPORTANCE_HIGH)
             )
         }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fleet1/phone_settings")
+            .setMethodCallHandler(PhoneSettings(this))
     }
 }

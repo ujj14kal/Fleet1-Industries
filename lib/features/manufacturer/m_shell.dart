@@ -22,11 +22,21 @@ class MShell extends StatefulWidget {
 class _MShellState extends State<MShell> {
   StatefulNavigationShell get shell => widget.shell;
 
+  // The person may have changed the phone's settings meanwhile.
+  late final _lifecycle = AppLifecycleListener(onResume: appPush.start);
+
   @override
   void initState() {
     super.initState();
+    _lifecycle;
     // After the first page, so that a tapped notification opens above it.
     WidgetsBinding.instance.addPostFrameCallback((_) => appPush.start());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   static const _create = 2, _tracking = 3;
