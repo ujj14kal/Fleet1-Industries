@@ -14,6 +14,7 @@ import '../../../core/services/booking_draft.dart';
 import '../../../design/design.dart';
 import '../../../shared/constants/cities.dart';
 import '../../../shared/constants/truck_catalogue.dart';
+import '../../../shared/constants/truck_suggestions.dart';
 import '../../../shared/constants/weight_limits.dart';
 import '../../../shared/widgets/address_entry.dart';
 import '../../../shared/widgets/async_load.dart' show together;
@@ -27,6 +28,7 @@ import '../account/account_parts.dart' show confirmSheet;
 import 'm_booking_review_screen.dart';
 import 'm_check_company_screen.dart';
 import 'm_edit_profile_screen.dart' show tenDigits;
+import 'm_rebook.dart' show tomorrow;
 import '../../../core/errors/error_report.dart';
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
@@ -45,12 +47,17 @@ class MCreateTab extends StatefulWidget {
   /// The booking to change, as the person saw it. Null for a new one. The page
   /// then pops with the changed shipment, or with why it was not changed.
   final ShipmentModel? editing;
+
+  /// An old booking to make again, with changes. The page then pops with the
+  /// new shipment.
+  final ShipmentModel? again;
   const MCreateTab({
     super.key,
     this.initialLoadType,
     this.initialFrom,
     this.initialTo,
     this.editing,
+    this.again,
   });
   @override
   State<MCreateTab> createState() => _MCreateTabState();
@@ -254,6 +261,10 @@ class _MCreateTabState extends State<MCreateTab> {
   final _weight = TextEditingController();
   final _value = TextEditingController();
   final _eway = TextEditingController();
+
+  /// The longest piece in feet: only for the suggestions, never sent.
+  final _piece = TextEditingController();
+  bool _suggest = false;
   final _dateText = TextEditingController();
   final _pickup = _Stop('pickup');
   final _delivery = _Stop('delivery');
@@ -293,8 +304,9 @@ class _MCreateTabState extends State<MCreateTab> {
   void initState() {
     super.initState();
     _life = AppLifecycleListener(onHide: _keep);
-    if (widget.editing case final s?) {
+    if (widget.editing ?? widget.again case final s?) {
       _fillFrom(s);
+      if (widget.again != null) _newTrip();
       _before = _booking();
     } else {
       _pickup.useMe();
@@ -327,7 +339,7 @@ class _MCreateTabState extends State<MCreateTab> {
 
   void _keep() {
     final me = AuthService.profile.value;
-    if (widget.editing != null || _sent || me == null || !_begun) return;
+    if (_ownPage || _sent || me == null || !_begun) return;
     BookingDraft.save(me.id, _form());
   }
 
@@ -366,6 +378,16 @@ class _MCreateTabState extends State<MCreateTab> {
       // A trip asked for on the home page replaces only the addresses.
       _putStartingValues(asked.$1, asked.$2, asked.$3);
     });
+  }
+
+  /// A page of its own, not the tab: nothing of it is kept on the phone.
+  bool get _ownPage => widget.editing != null || widget.again != null;
+
+  /// What belongs to the old trip only.
+  void _newTrip() {
+    _eway.clear();
+    _pickupDate = tomorrow();
+    _dateText.text = formatDate(_pickupDate!);
   }
 
   void _fillFrom(ShipmentModel s) {
@@ -443,7 +465,9 @@ class _MCreateTabState extends State<MCreateTab> {
       final leave = await confirmSheet(
         context,
         title: 'Leave without saving?',
-        body: 'Your changes to this booking will be lost.',
+        body: widget.again == null
+            ? 'Your changes to this booking will be lost.'
+            : 'Nothing is booked yet, and your changes will be lost.',
         stay: 'Stay',
         go: 'Leave',
       );
@@ -465,7 +489,15 @@ class _MCreateTabState extends State<MCreateTab> {
   @override
   void dispose() {
     _life.dispose();
-    for (final c in [_goods, _units, _weight, _value, _eway, _dateText]) {
+    for (final c in [
+      _goods,
+      _units,
+      _weight,
+      _value,
+      _eway,
+      _piece,
+      _dateText,
+    ]) {
       c.dispose();
     }
     _pickup.dispose();
@@ -786,7 +818,7 @@ class _MCreateTabState extends State<MCreateTab> {
           booking: booking,
           editing: old,
           changed: changed,
-          recheck: old != null
+          recheck: _ownPage
               ? null
               : () {
                   _sent = true;
@@ -796,7 +828,7 @@ class _MCreateTabState extends State<MCreateTab> {
         ),
       ),
     );
-    if (old != null) {
+    if (_ownPage) {
       if (result != null && mounted) Navigator.pop(context, result);
       return;
     }
@@ -891,7 +923,15 @@ class _MCreateTabState extends State<MCreateTab> {
   }
 
   void _reset() {
-    for (final c in [_goods, _units, _weight, _value, _eway, _dateText]) {
+    for (final c in [
+      _goods,
+      _units,
+      _weight,
+      _value,
+      _eway,
+      _piece,
+      _dateText,
+    ]) {
       c.clear();
     }
     _pickup.clear();
@@ -901,12 +941,13 @@ class _MCreateTabState extends State<MCreateTab> {
     _truckId = null;
     _pickupDate = null;
     _packaging = 'Box';
+    _suggest = false;
     _goTo(0);
   }
 
   /// Something is filled in, so there is something to clear.
   bool get _begun =>
-      widget.editing == null &&
+      !_ownPage &&
       (_truckId != null ||
           _pickupDate != null ||
           [
@@ -968,9 +1009,9 @@ class _MCreateTabState extends State<MCreateTab> {
     return _PhoneBack(
       onBack: _step > 0
           ? _back
-          : widget.editing == null
-          ? null
-          : _leave,
+          : _ownPage
+          ? _leave
+          : null,
       child: Scaffold(
         backgroundColor: F1Colors.background,
         body: Column(
@@ -1006,9 +1047,9 @@ class _MCreateTabState extends State<MCreateTab> {
   Widget _header() => F1Header.bar(
     title: switch (widget.editing) {
       final s? => 'Change ${s.displayCode}',
-      null => 'New shipment',
+      null => widget.again == null ? 'New shipment' : 'Book this again',
     },
-    onBack: widget.editing == null ? null : _leave,
+    onBack: _ownPage ? _leave : null,
     subtitle: 'Step ${_step + 1} of 4 · ${_steps[_step]}',
     child: Stack(
       children: [
@@ -1072,7 +1113,7 @@ class _MCreateTabState extends State<MCreateTab> {
       sub: sub,
       onBack: _step == 0 ? null : _back,
       // The tab bar sits underneath, except when a booking is changed.
-      safeBottom: widget.editing != null,
+      safeBottom: _ownPage,
       action: F1Button.go(
         _step == 3 ? 'Review' : 'Next',
         expand: false,
@@ -1219,7 +1260,7 @@ class _MCreateTabState extends State<MCreateTab> {
       placeholder: 'Choose a date',
       onTap: _pickDate,
     ),
-    if (_pickup.saved == null && widget.editing == null) ...[
+    if (_pickup.saved == null && !_ownPage) ...[
       _gap,
       _saveCheck(_pickup, 'Save this pickup location'),
     ],
@@ -1236,7 +1277,7 @@ class _MCreateTabState extends State<MCreateTab> {
     _name(_delivery, 'Receiver name'),
     _gap,
     _phone(_delivery, last: true),
-    if (_delivery.saved == null && widget.editing == null) ...[
+    if (_delivery.saved == null && !_ownPage) ...[
       _gap,
       _saveCheck(_delivery, 'Save this receiver'),
     ],
@@ -1423,6 +1464,14 @@ class _MCreateTabState extends State<MCreateTab> {
       if (a.load.isOver != b.load.isOver) return a.load.isOver ? 1 : -1;
       return a.load.capacityKg.compareTo(b.load.capacityKg);
     });
+    final ft = int.tryParse(_piece.text) ?? 0;
+    final suggested = _suggest ? suggestTrucks(kg, ft) : null;
+    final others = suggested == null
+        ? trucks
+        : [
+            for (final t in trucks)
+              if (!suggested.any((s) => s.truck == t.truck)) t,
+          ];
     return [
       const SizedBox(height: F1Space.s32),
       _mark('truck', const F1ListHead('Choose a truck')),
@@ -1430,16 +1479,66 @@ class _MCreateTabState extends State<MCreateTab> {
         _Wrong(wrong),
         const SizedBox(height: 12),
       ],
-      if (trucks.any((t) => t.load.isOver)) ...[
+      F1Button(
+        _suggest ? 'Back to the truck list' : 'See suggested trucks',
+        kind: F1ButtonKind.soft,
+        small: true,
+        onPressed: () => setState(() => _suggest = !_suggest),
+      ),
+      const SizedBox(height: 16),
+      if (suggested != null) ...[
+        _field(
+          'piece',
+          'Longest piece (if you know it)',
+          _piece,
+          placeholder: '0',
+          hint: 'Helps us leave out trucks that are too short.',
+          unit: 'ft',
+          keyboard: TextInputType.number,
+          only: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(2),
+          ],
+          last: true,
+          onChanged: () => setState(() {}),
+        ),
+        _gap,
+        Text('Suggested for your load', style: F1Text.label),
+        const SizedBox(height: 12),
+        if (suggested.isEmpty)
+          Text(
+            'No truck in our list fits this load. Check the weight and the '
+            'longest piece, or write to support@fleet1.in.',
+            style: F1Text.sub,
+          ),
+        for (final (i, (:truck, :why)) in suggested.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          _truckCard(
+            truck,
+            TruckLoadStatus(capacityKg: truck['cap_kg'] as int, weightKg: kg),
+            best: i == 0,
+            why: why,
+          ),
+        ],
+        _gap,
+        Text('Other trucks', style: F1Text.label),
+        const SizedBox(height: 12),
+      ],
+      if (others.any((t) => t.load.isOver)) ...[
         Text(
           'Red trucks are too small for this weight. Tap one to see why.',
           style: F1Text.sub,
         ),
         const SizedBox(height: 12),
       ],
-      for (final (i, (:truck, :load)) in trucks.indexed) ...[
+      for (final (i, (:truck, :load)) in others.indexed) ...[
         if (i > 0) const SizedBox(height: 12),
-        _truckCard(truck, load, best: i == 0 && !load.isOver),
+        _truckCard(
+          truck,
+          load,
+          best: !_suggest && i == 0 && !load.isOver,
+          short: _suggest && truckLengthFt(truck) < ft,
+        ),
       ],
     ];
   }
@@ -1448,6 +1547,8 @@ class _MCreateTabState extends State<MCreateTab> {
     Map<String, dynamic> truck,
     TruckLoadStatus load, {
     required bool best,
+    bool short = false,
+    String? why,
   }) {
     final id = truck['id'] as String;
     final [name, ...size] = _truckName(truck);
@@ -1456,10 +1557,21 @@ class _MCreateTabState extends State<MCreateTab> {
       picture: TruckAssetImage(asset: truckImage(id)),
       title: name,
       tag: best ? 'Best fit' : null,
-      sub: [...size, 'carries about ${formatKg(load.capacityKg)}'].join(' · '),
-      fits: !load.isOver,
+      sub: [
+        [...size, 'carries about ${formatKg(load.capacityKg)}'].join(' · '),
+        ?why,
+      ].join('\n'),
+      fits: load.isOver
+          ? false
+          : short
+          ? null
+          : true,
       fill: load.loadKg / load.capacityKg,
-      verdict: load.isOver ? 'Over limit' : 'Under limit',
+      verdict: load.isOver
+          ? 'Over limit'
+          : short
+          ? 'Too short'
+          : 'Under limit',
       detail: load.isOver ? '$apart over' : '$apart spare',
       selected: id == _truckId,
       onTap: () => setState(() {

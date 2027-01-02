@@ -223,6 +223,10 @@ void main() {
   ) async {
     addMany(300);
     repo.offline = true;
+    tester.view
+      ..physicalSize = const Size(800, 1400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     appRouter.go('/m/shipments');
     await tester.pumpWidget(
       MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: appRouter),

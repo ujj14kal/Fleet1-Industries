@@ -475,7 +475,8 @@ class F1Notice extends StatelessWidget {
               ],
             ),
           ),
-          if (action != null) F1Link(action!, onTap: onAction),
+          if (action != null)
+            F1AtMost(share: .35, child: F1Link(action!, onTap: onAction)),
         ],
       ),
     ),

@@ -2,21 +2,25 @@ import 'package:fleet1_app/core/data/sample_store.dart';
 import 'package:fleet1_app/core/models/shipment_model.dart';
 import 'package:fleet1_app/core/repositories/industry_repository.dart';
 import 'package:fleet1_app/core/repositories/sample_industry_repository.dart';
+import 'package:fleet1_app/core/repositories/shipment_period.dart';
 import 'package:fleet1_app/core/router/app_router.dart';
 import 'package:fleet1_app/core/services/auth_service.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
 import 'package:fleet1_app/features/manufacturer/screens/m_booking_review_screen.dart';
+import 'package:fleet1_app/features/manufacturer/screens/m_create_shipment_screen.dart';
+import 'package:fleet1_app/features/manufacturer/screens/m_rebook.dart';
+import 'package:fleet1_app/features/support/support.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Booking without a price, and cancelling only by asking FLEET1.
+/// Booking without a price, booking again, and cancelling only by email.
 
 class _Repository extends SampleIndustryRepository {
   /// So many times the server says that the page was open too long.
   int tooLate = 0;
   bool offline = false;
-  final bookingKeys = <String>[], cancelKeys = <String>[];
+  final bookingKeys = <String>[];
 
   @override
   Future<ShipmentModel> createBooking(String quoteId, String key) {
@@ -27,18 +31,8 @@ class _Repository extends SampleIndustryRepository {
         'Too late.',
       );
     }
-    return super.createBooking(quoteId, key);
-  }
-
-  @override
-  Future<void> requestCancellation(
-    String shipmentId,
-    String reason,
-    String key,
-  ) async {
-    cancelKeys.add(key);
-    await super.requestCancellation(shipmentId, reason, key);
     if (offline) throw Exception('The answer was lost.');
+    return super.createBooking(quoteId, key);
   }
 }
 
@@ -140,56 +134,156 @@ void main() {
     expect(find.textContaining('Please try again'), findsOneWidget);
   });
 
-  testWidgets('a customer can only ask to cancel, and the booking stays', (
+  const noCancelling = 'Bookings cannot be cancelled in the app';
+  testWidgets('a customer cancels by email only, and sees an old request', (
     t,
   ) async {
     final s = store.shipments.firstWhere((s) => s.status == 'pending');
     await shipment(t, s.id);
     expect(find.textContaining('Price'), findsNothing);
-    await t.tap(find.text('Ask to cancel'));
-    await settle(t);
-    await t.tap(find.text('Send request'));
-    await settle(t);
-    expect(find.text('Write the reason.'), findsOneWidget);
-    expect(repo.cancelKeys, isEmpty);
-
-    // The answer is lost: the same request is sent again, not a second one.
-    await t.enterText(find.byType(TextField).last, 'Order changed');
-    repo.offline = true;
-    await t.tap(find.text('Send request'));
-    await settle(t);
-    expect(find.textContaining('Could not reach FLEET1'), findsOneWidget);
-    repo.offline = false;
-    await t.tap(find.text('Send request'));
-    await settle(t);
-    expect(repo.cancelKeys, hasLength(2));
-    expect(repo.cancelKeys.toSet(), hasLength(1));
-
-    expect(find.text('You asked to cancel this booking'), findsOneWidget);
+    expect(find.text(noCancelling), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
     expect(find.text('Ask to cancel'), findsNothing);
-    expect((await repo.getShipment(s.id))!.status, 'pending');
+
+    final request = await repo.support.open(
+      SupportTopic.cancel,
+      'Please cancel. Order changed',
+      shipmentId: s.id,
+      key: 'k',
+    );
+    store.askToCancel(s.id, request.id);
+    industryDataChanged.value++;
+    await settle(t);
+    expect(find.text('You asked to cancel this booking'), findsOneWidget);
+    expect(find.text(noCancelling), findsNothing);
     await t.tap(find.text('See your request'));
     await settle(t);
     expect(find.textContaining('Order changed'), findsWidgets);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('not offered after the pickup', (t) async {
+  testWidgets('nothing about cancelling after the pickup', (t) async {
     final s = store.shipments.firstWhere((s) => s.isTrackable);
     await shipment(t, s.id);
     expect(find.text('Shipment details'), findsOneWidget);
-    expect(find.text('Ask to cancel'), findsNothing);
+    expect(find.text(noCancelling), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
-  test('an older server, which cannot take the request, is not asked', () {
-    Map<String, dynamic> row(String status) => {
-      'id': 's',
-      'status': status,
-      'created_at': '2030-01-01T00:00:00Z',
-    };
-    expect(ShipmentModel.fromJson(row('pending')).canAskToCancel, isFalse);
-    final now = {...row('pending'), 'cancel_asked_at': null};
-    expect(ShipmentModel.fromJson(now).canAskToCancel, isTrue);
+  // ── Booking again ──────────────────────────────────────────
+  ShipmentModel old({String? place = 'Delhi'}) => store.addShipment({
+    ...booking,
+    'status': 'delivered',
+    'pickup_date': '2026-01-05',
+    'pickup_place_id': place,
+    'receiver_place_id': 'Mumbai',
+    'goods_value': 40000,
+    'eway_bill': '123456789012',
+  });
+
+  testWidgets('two taps from the profile book the same trip for a new day', (
+    t,
+  ) async {
+    old();
+    final before = store.shipments.length;
+    tall(t);
+    appRouter.go('/m/profile');
+    await t.pumpWidget(
+      MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: appRouter),
+    );
+    await settle(t);
+    expect(find.text('Order history'), findsOneWidget);
+    await t.tap(find.text('Rebook').first);
+    await settle(t);
+    expect(find.text('Book this again'), findsOneWidget);
+    expect(find.text('Auto parts'), findsOneWidget);
+    expect(find.text('123456789012'), findsNothing);
+    expect(find.text(noCancelling), findsOneWidget);
+    await t.tap(find.text('Confirm booking'));
+    await settle(t);
+    expect(find.text('Shipment booked'), findsOneWidget);
+    expect(find.text(noCancelling), findsOneWidget);
+    expect(store.shipments, hasLength(before + 1));
+    final made = store.shipments.first;
+    expect(made.goodsDescription, 'Auto parts');
+    expect(made.ewayBill, isNull);
+    expect(DateUtils.dateOnly(made.pickupDate!), tomorrow());
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a lost answer is asked for again with the same key', (t) async {
+    await shipment(t, old().id);
+    await t.tap(find.text('Rebook'));
+    await settle(t);
+    repo.offline = true;
+    await t.tap(find.text('Confirm booking'));
+    await settle(t);
+    expect(find.textContaining('not be booked twice'), findsOneWidget);
+    expect(find.text('Change details'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Back'));
+    await settle(t);
+    await t.tap(find.text('Rebook'));
+    await settle(t);
+    expect(find.textContaining('not be booked twice'), findsOneWidget);
+    repo.offline = false;
+    await t.tap(find.text('Confirm booking'));
+    await settle(t);
+    expect(find.text('Shipment booked'), findsOneWidget);
+    expect(repo.bookingKeys, hasLength(2));
+    expect(repo.bookingKeys.toSet(), hasLength(1));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('details can be changed in the form', (t) async {
+    await shipment(t, old().id);
+    await t.tap(find.text('Rebook'));
+    await settle(t);
+    await t.tap(find.text('Change details'));
+    await settle(t);
+    expect(find.byType(MCreateTab), findsOneWidget);
+    expect(find.text('Asha'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an old booking without its Google place goes to the form', (
+    t,
+  ) async {
+    await shipment(t, old(place: null).id);
+    await t.tap(find.text('Rebook'));
+    await settle(t);
+    expect(find.byType(MBookingReviewScreen), findsNothing);
+    expect(find.byType(MCreateTab), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  // ── When it was booked ─────────────────────────────────────
+  test('periods follow the calendar of India', () {
+    DateTime day(String d) => DateTime.parse('${d}T00:00:00+05:30');
+    final now = DateTime.parse('2027-01-02T01:00:00+05:30');
+    expect(ShipmentPeriod.month.bounds(now).from, day('2027-01-01'));
+    expect(ShipmentPeriod.lastMonth.bounds(now), (
+      from: day('2026-12-01'),
+      until: day('2027-01-01'),
+    ));
+    expect(ShipmentPeriod.quarter.bounds(now).from, day('2026-11-01'));
+    expect(ShipmentPeriod.lastYear.bounds(now), (
+      from: day('2026-01-01'),
+      until: day('2027-01-01'),
+    ));
+  });
+
+  test('a period holds only its own bookings, and then ends', () async {
+    final now = old().id;
+    final page = await shipmentsIn(
+      ShipmentPeriod.lastYear,
+      group: ShipmentGroup.all,
+      search: '',
+    );
+    final (:from, :until) = ShipmentPeriod.lastYear.bounds();
+    expect(page.items.map((s) => s.id), isNot(contains(now)));
+    for (final s in page.items) {
+      expect(s.createdAt.isBefore(from!), isFalse);
+      expect(s.createdAt.isBefore(until!), isTrue);
+    }
   });
 }

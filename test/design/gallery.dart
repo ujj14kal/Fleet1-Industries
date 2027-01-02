@@ -150,7 +150,7 @@ class _GalleryState extends State<Gallery> {
       ],
     ),
     F1TruckCard(
-      picture: Image.asset('assets/images/bolero.webp'),
+      picture: Image.asset('assets/images/bolero_8ft.webp'),
       title: 'Bolero',
       tag: 'Best fit',
       sub: '8 ft · carries 1,000 kg',
@@ -172,7 +172,7 @@ class _GalleryState extends State<Gallery> {
       onTap: () => setState(() => truck = 1),
     ),
     F1TruckCard(
-      picture: Image.asset('assets/images/tata_ace.webp'),
+      picture: Image.asset('assets/images/tata_ace_7ft.webp'),
       title: 'Tata Ace',
       sub: '7 ft · carries 750 kg',
       fits: false,

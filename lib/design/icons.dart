@@ -140,44 +140,21 @@ class F1Logo extends StatelessWidget {
   }
 }
 
-/// The small lorry that drives along progress roads.
+/// The small truck on progress roads, with its boxes.
 class F1Rig extends StatelessWidget {
-  const F1Rig({
-    super.key,
-    this.width = 56,
-    this.partLoad = false,
-    this.onNavy = false,
-  });
+  const F1Rig({super.key, this.width = 56, this.partLoad = false});
 
   final double width;
 
   /// Half the box empty, for a part load.
   final bool partLoad;
-  final bool onNavy;
 
   @override
-  Widget build(BuildContext context) {
-    final cab = onNavy ? '#ffffff' : '#1f2f58';
-    final glass = onNavy ? '#6f7fae' : '#cbd5e1';
-    String wheel(int x) =>
-        '<circle cx="$x" cy="26" r="5" fill="#0f172a" stroke="#ffffff" stroke-width="1.5"/>'
-        '<circle cx="$x" cy="26" r="1.8" fill="#ffffff"/>';
-    final box = partLoad
-        ? '<rect x="1.8" y="2.8" width="31.4" height="18.4" rx="2.4" fill="#ffffff" stroke="$cab" stroke-width="1.6"/>'
-              '<path d="M17.5 2H31a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H17.5z" fill="#ffa800"/>'
-              '<path d="M25.5 6v12" stroke="#8a5a00" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>'
-        : '<rect x="1" y="2" width="33" height="20" rx="3" fill="#ffa800"/>'
-              '<path d="M9.5 6v12M17.5 6v12M25.5 6v12" stroke="#8a5a00" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round" fill="none"/>';
-    return SvgPicture.string(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 32">$box'
-      '<path fill="$cab" d="M36 8h9.2a3 3 0 0 1 2.5 1.4l5.6 8.6a4 4 0 0 1 .7 2.2V25H36z"/>'
-      '<path fill="$glass" d="M39 11h6l4.6 7H39z"/>'
-      '<rect fill="#ffa800" x="51.5" y="20.5" width="2.5" height="3" rx="1"/>'
-      '<rect fill="$cab" x="1" y="22" width="53" height="3" rx="1.5"/>'
-      '${wheel(9)}${wheel(21)}${wheel(46)}</svg>',
-      width: width,
-      height: width * 32 / 56,
-      excludeFromSemantics: true,
-    );
-  }
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/load_${partLoad ? 'part' : 'full'}.webp',
+    width: width,
+    height: width * 406 / 800,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
+  );
 }

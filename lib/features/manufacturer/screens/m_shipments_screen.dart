@@ -5,10 +5,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
+import '../../../core/repositories/shipment_period.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../design/design.dart';
 import '../../../shared/paging/paged_list.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
+import '../../../shared/widgets/pick_one.dart';
+import 'm_order_history.dart';
 import 'm_shipment_parts.dart';
 import '../../../core/errors/error_report.dart';
 
@@ -36,11 +39,13 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
   final _searchCtrl = TextEditingController();
   final _scroll = ScrollController();
   String _search = '';
+  ShipmentPeriod _period = ShipmentPeriod.any;
   late int _tab = _valid(widget.initialTab);
   DashboardSummary? _totals;
   int _totalsRun = 0;
   late final _list = PagedController<ShipmentModel>(
-    (after) => industryRepository.listShipments(
+    (after) => shipmentsIn(
+      _period,
       group: _groups[_tab],
       search: _search,
       after: after,
@@ -140,8 +145,26 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     _reload();
   }
 
+  Future<void> _pickPeriod() async {
+    final period = await pickOne(
+      context,
+      title: 'When it was booked',
+      items: ShipmentPeriod.values,
+      name: (p) => p.label,
+      searchHint: 'Search',
+      selected: _period,
+    );
+    if (period == null || period == _period || !mounted) return;
+    setState(() => _period = period);
+    _reload();
+  }
+
   void _showAll() {
     _searchCtrl.clear();
+    if (_period != ShipmentPeriod.any) {
+      setState(() => _period = ShipmentPeriod.any);
+      _reload();
+    }
     _pick(0);
   }
 
@@ -207,7 +230,7 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
     // Below the rows, while there are others or something went wrong.
     final end = _list.error != null || _list.needsPages;
     final t = _totals;
-    final total = _search.isNotEmpty
+    final total = _search.isNotEmpty || _period != ShipmentPeriod.any
         ? null
         : [t?.total, t?.active, t?.delivered, null][_tab];
     return ListView(
@@ -216,20 +239,22 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(F1Space.gutter),
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: F1ChoicePill(
+            label: 'Booked: ${_period.label}',
+            selected: _period != ShipmentPeriod.any,
+            onNavy: false,
+            onTap: _pickPeriod,
+          ),
+        ),
+        const SizedBox(height: 12),
         if (items.isEmpty) _noRows(),
         for (final (i, s) in items.indexed)
           PanelSlice(
             first: i == 0,
             last: !end && i == items.length - 1,
-            child: F1ShipmentRow(
-              from: s.pickupCity,
-              to: s.receiverCity,
-              sub:
-                  '${s.displayCode} · ${s.goodsDescription} · '
-                  '${shipmentWhen(s.createdAt)}',
-              status: F1Status.of(s.status),
-              onTap: () => context.push('/m/shipment/${s.id}'),
-            ),
+            child: OrderRow(s),
           ),
         if (items.isNotEmpty && end)
           PanelSlice(
@@ -255,7 +280,7 @@ class _MShipmentsTabState extends State<MShipmentsTab> with FreshWhenSeen {
         zones: [for (var i = 0; i < kBookings; i++) const _RowSkeleton()],
       );
     }
-    if (_tab == 0 && _search.isEmpty) {
+    if (_tab == 0 && _search.isEmpty && _period == ShipmentPeriod.any) {
       final canBook = AuthService.profile.value?.canBook ?? true;
       return F1Empty(
         icon: F1Icons.shipments,

@@ -151,30 +151,6 @@ class SampleIndustryRepository implements IndustryRepository {
     return _done[key]!;
   }
 
-  @override
-  Future<void> requestCancellation(
-    String shipmentId,
-    String reason,
-    String key,
-  ) async {
-    final s = await getShipment(shipmentId);
-    if (s == null || !(s.canAskToCancel || s.isAskedToCancel)) {
-      throw const RepositoryException(
-        'INVALID_STATUS',
-        'This shipment has already moved on. Refresh to see it.',
-      );
-    }
-    if (s.isAskedToCancel) return;
-    final request = await support.open(
-      SupportTopic.cancel,
-      'Please cancel ${s.displayCode}. $reason',
-      shipmentId: shipmentId,
-      key: key,
-    );
-    _store.askToCancel(shipmentId, request.id);
-    _changed();
-  }
-
   // ── Shipments ────────────────────────────────────────────
   @override
   Future<PageOf<ShipmentModel>> listShipments({
