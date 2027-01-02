@@ -225,18 +225,35 @@ void main() {
           'photo_path': 's1/p.jpg',
           'created_at': '2026-01-02T03:04:05+00:00',
         },
+        'damage_reports': [
+          {
+            'id': 'd',
+            'shipment_id': 's1',
+            'status': 'sent',
+            'created_at': '2026-01-02T03:04:05+00:00',
+            'packages': [2, 5],
+            'photos': ['s1/a.jpg'],
+            'note': null,
+            'reviewed_at': '2026-01-02T04:04:05+00:00',
+          },
+        ],
       }),
     );
     final repo = build();
-    final (s, h, p) = await (
+    final (s, h, p, d) = await (
       repo.getShipment('s1'),
       repo.getStatusUpdates('s1'),
       repo.getProof('s1'),
+      repo.getDamageReports('s1'),
     ).wait;
+    expect(d.single.packages, [2, 5]);
+    expect(d.single.photos, ['s1/a.jpg']);
     expect((s!.manufacturerId, h.length, p!.photoPath), ('o1', 1, 's1/p.jpg'));
     expect(requests, hasLength(1));
     await repo.getShipment('s1');
     expect(requests, hasLength(2), reason: 'nothing old is kept');
+    answer = (_) => json(row({}));
+    expect(await repo.getDamageReports('s1'), isEmpty);
     answer = (_) => refusal('NOT_FOUND', 'Shipment not found.');
     expect(await repo.getShipment('s1'), isNull);
   });

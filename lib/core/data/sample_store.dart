@@ -18,6 +18,7 @@ class SampleStore {
   final Map<String, List<StatusUpdate>> updates = {};
   final Map<String, List<PackageTag>> tags = {};
   final Map<String, DeliveryProof> proofs = {};
+  final Map<String, List<DamageReport>> damage = {};
   final List<Invoice> invoices = [];
   CompanyQuotation? quotation;
   final List<Payment> payments = [];
@@ -61,6 +62,7 @@ class SampleStore {
     updates.clear();
     tags.clear();
     proofs.clear();
+    damage.clear();
     invoices.clear();
     quotation = null;
     payments.clear();
@@ -282,6 +284,15 @@ class SampleStore {
     );
     _log(quiet.id, 'assigned', 'Gurgaon', ago(0, 20), 'Truck HR 55 XX 0002');
     _log(quiet.id, 'picked_up', 'Gurgaon', ago(0, 6));
+    damage[quiet.id] = [
+      DamageReport(
+        id: 'sample-damage',
+        createdAt: ago(0, 7),
+        packages: const [4, 11],
+        photos: const ['damage-1', 'damage-2'],
+        note: 'Two rolls are torn and wet on one side.',
+      ),
+    ];
     _log(quiet.id, 'in_transit_to_receiver', 'Gurgaon', ago(0, 5));
 
     // Just booked.

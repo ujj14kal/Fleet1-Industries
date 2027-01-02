@@ -142,6 +142,26 @@ class DeliveryProof {
   });
 }
 
+/// Goods the driver found damaged before loading. It arrives here only after
+/// FLEET1 has checked it.
+class DamageReport {
+  final String id;
+  final DateTime createdAt;
+
+  /// The numbers on the labels.
+  final List<int> packages;
+  final List<String> photos;
+  final String? note;
+
+  const DamageReport({
+    required this.id,
+    required this.createdAt,
+    required this.packages,
+    required this.photos,
+    this.note,
+  });
+}
+
 enum BillStatus {
   unpaid('Due'),
   partPaid('Part paid'),

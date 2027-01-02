@@ -135,6 +135,9 @@ abstract interface class IndustryRepository {
   Future<List<PackageTag>> getTags(String shipmentId);
   Future<DeliveryProof?> getProof(String shipmentId);
 
+  /// What was damaged before loading, oldest first. Mostly nothing.
+  Future<List<DamageReport>> getDamageReports(String shipmentId);
+
   /// Sends this person's notifications to the phone with [token], or stops.
   Future<void> savePushPhone(String token);
   Future<void> forgetPushPhone(String token);
@@ -145,6 +148,9 @@ abstract interface class IndustryRepository {
 
   /// The driver's delivery photo, from [DeliveryProof.photoPath].
   Future<Uint8List> proofPhoto(String path);
+
+  /// One of [DamageReport.photos].
+  Future<Uint8List> damagePhoto(String path);
 
   /// Fires when a transporter or driver changes the shipment. Used only for
   /// the one shipment that is open on screen.
