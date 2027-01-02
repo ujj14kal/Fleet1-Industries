@@ -48,7 +48,6 @@ class _RebookButtonState extends State<RebookButton> {
 
   Future<void> _run() async {
     // A list may be old, and the company may have changed the booking since.
-    final twins = _openTwin(widget.shipment);
     final s = await industryRepository.getShipment(widget.shipment.id);
     if (!mounted) return;
     if (s == null) return showF1Toast(context, 'This booking was not found.');
@@ -58,8 +57,6 @@ class _RebookButtonState extends State<RebookButton> {
         'This trip is not finished yet. You can book it again after it is delivered.',
       );
     }
-    final twin = await twins;
-    if (!mounted) return;
     if (!await companyChecked(context) || !mounted) return;
     final root = Navigator.of(context, rootNavigator: true);
     final router = GoRouter.of(context);
@@ -68,12 +65,8 @@ class _RebookButtonState extends State<RebookButton> {
       result = await root.push<Object>(
         MaterialPageRoute(
           fullscreenDialog: true,
-          builder: (_) => MBookingReviewScreen(
-            booking: _booking(s),
-            quote: null,
-            again: s,
-            twin: twin,
-          ),
+          builder: (_) =>
+              MBookingReviewScreen(booking: _booking(s), quote: null, again: s),
         ),
       );
     } else {
@@ -105,32 +98,6 @@ class _RebookButtonState extends State<RebookButton> {
       ),
     );
   }
-}
-
-/// The same goods on the same road, booked already and not delivered yet. Only
-/// for a warning: two trucks can be meant. Without an answer there is none.
-Future<ShipmentModel?> _openTwin(ShipmentModel s) async {
-  final goods = s.goodsDescription.trim();
-  final search = goods.length < 3 ? s.receiverCity : goods;
-  try {
-    final page = await industryRepository.listShipments(
-      group: ShipmentGroup.active,
-      search: search.length > 100 ? search.substring(0, 100) : search,
-      limit: 100,
-    );
-    for (final x in page.items) {
-      if (x.goodsDescription.toLowerCase() ==
-              s.goodsDescription.toLowerCase() &&
-          x.weight == s.weight &&
-          x.quantity == s.quantity &&
-          x.pickupCity == s.pickupCity &&
-          x.receiverCity == s.receiverCity &&
-          x.receiverPhone == s.receiverPhone) {
-        return x;
-      }
-    }
-  } catch (_) {}
-  return null;
 }
 
 /// The form would take it as it is. The server has the last word.

@@ -314,6 +314,23 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('pickup and delivery cannot be the same place', (tester) async {
+    await open(tester, '/m/create');
+    await typeStop(tester, 'Contact name');
+    await choose(tester, find.text('Choose pickup address'), 'Agra');
+    await tap(tester, find.widgetWithText(TextField, 'Choose a date'));
+    await tap(tester, find.text('OK'));
+    await tap(tester, find.text('Next'));
+    await typeStop(tester, 'Receiver name');
+    await choose(tester, find.text('Choose delivery address'), 'Agra');
+    await tap(tester, find.text('Next'));
+    expect(
+      find.text('This is the pickup address. Choose where the goods go.'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('truck cards show spare or extra weight', (tester) async {
     await open(tester, '/m/create');
     await typeRoute(tester);

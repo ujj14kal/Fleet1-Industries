@@ -32,9 +32,6 @@ class MBookingReviewScreen extends StatefulWidget {
   /// The booking that is made again. Its day and e-way bill can be changed here.
   final ShipmentModel? again;
 
-  /// The same booking, made already and still open.
-  final ShipmentModel? twin;
-
   /// The booking that is changed, and what is new in it. Null for a new one.
   final ShipmentModel? editing;
   final List<String> changed;
@@ -47,7 +44,6 @@ class MBookingReviewScreen extends StatefulWidget {
     required this.booking,
     required this.quote,
     this.again,
-    this.twin,
     this.editing,
     this.changed = const [],
     this.recheck,
@@ -85,7 +81,38 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
       _key = sent.key;
       _sent = true;
       _error = _lost;
+    } else if (!_isChange) {
+      _findTwin();
     }
+  }
+
+  /// The same goods on the same road, booked already and not delivered yet. Only
+  /// a warning: two trucks can be meant. Without an answer there is none.
+  ShipmentModel? _twin;
+  Future<void> _findTwin() async {
+    final b = _booking;
+    String plain(Object? text) => '$text'.trim().toLowerCase();
+    final goods = plain(b['goods_description']);
+    final search = goods.length < 3 ? plain(b['receiver_city']) : goods;
+    try {
+      final page = await industryRepository.listShipments(
+        group: ShipmentGroup.active,
+        search: search.length > 100 ? search.substring(0, 100) : search,
+        limit: 100,
+      );
+      final twin = page.items
+          .where(
+            (s) =>
+                plain(s.goodsDescription) == goods &&
+                s.weight == b['weight'] &&
+                s.quantity == b['quantity'] &&
+                s.pickupCity == b['pickup_city'] &&
+                s.receiverCity == b['receiver_city'] &&
+                s.receiverPhone == b['receiver_phone'],
+          )
+          .firstOrNull;
+      if (twin != null && mounted) setState(() => _twin = twin);
+    } catch (_) {}
   }
 
   static const _lost =
@@ -329,7 +356,7 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                         'FLEET1 adds the price later. The bill will come on '
                         'your Billing and payments page.',
                   ),
-                  if (widget.twin case final twin? when !_sent) ...[
+                  if (_twin case final twin? when !_sent) ...[
                     const SizedBox(height: 16),
                     F1Notice(
                       title: 'You already have this booking open',

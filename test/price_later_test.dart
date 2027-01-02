@@ -218,6 +218,27 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the ordinary review points out the same open booking', (
+    t,
+  ) async {
+    final open = store.addShipment({...booking, 'status': 'pending'});
+    tall(t);
+    final quote = await industryRepository.quoteBooking(booking);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MBookingReviewScreen(booking: booking, quote: quote),
+      ),
+    );
+    await settle(t);
+    expect(
+      find.textContaining('${open.displayCode} has the same goods'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Confirm booking'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the same booking that is still open is pointed out', (t) async {
     final s = old();
     final open = store.addShipment({...booking, 'status': 'pending'});
