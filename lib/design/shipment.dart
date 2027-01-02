@@ -724,11 +724,7 @@ class F1Road extends StatelessWidget {
                         curve: F1Motion.curve,
                         left: slot / 2 + reach * part - 27,
                         bottom: 14,
-                        child: F1Rig(
-                          width: 54,
-                          partLoad: partLoad,
-                          onNavy: onNavy,
-                        ),
+                        child: F1Rig(width: 54, partLoad: partLoad),
                       ),
                     ],
                   ),

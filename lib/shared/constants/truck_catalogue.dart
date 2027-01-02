@@ -1,7 +1,6 @@
 /// Mirrors the web TRUCK_CATALOGUE exactly.
 /// `cap_kg` is FLEET1's estimate of the load and `axles` the usual number for
 /// this type; neither is a government figure (see weight_limits.dart).
-/// [img] paths match the PNG files copied from Fleet-1/trucks/.
 const List<Map<String, dynamic>> kTruckCatalogue = [
   {
     'id': 'tata_ace_7ft',
@@ -9,7 +8,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 600,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/tata_ace.webp',
   },
   {
     'id': 'bolero_8ft',
@@ -17,7 +15,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 1000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/bolero.webp',
   },
   {
     'id': 'open_10ft',
@@ -25,7 +22,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 1250,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/open_small.webp',
   },
   {
     'id': 'open_14ft',
@@ -33,7 +29,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 3000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/open_medium.webp',
   },
   {
     'id': 'container_10ft',
@@ -41,7 +36,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 1000,
     'axles': 2,
     'cat': 'part_load',
-    'img': 'assets/images/container_small.webp',
   },
   {
     'id': 'open_17ft',
@@ -49,7 +43,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 3500,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'open_19ft',
@@ -57,7 +50,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 7000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'open_20ft',
@@ -65,7 +57,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 7000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'open_22ft',
@@ -73,7 +64,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 7000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/open_large.webp',
   },
   {
     'id': 'half_daala_32ft',
@@ -81,7 +71,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 15000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/daala.webp',
   },
   {
     'id': 'container_14ft',
@@ -89,7 +78,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 3000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_17ft',
@@ -97,7 +85,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 3000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_19ft',
@@ -105,7 +92,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 5000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_20ft',
@@ -113,7 +99,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 5000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_22ft',
@@ -121,7 +106,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 5000,
     'axles': 2,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'container_32ft',
@@ -129,7 +113,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 15000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/container_large.webp',
   },
   {
     'id': 'trailer_20ft',
@@ -137,7 +120,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 15000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_22ft',
@@ -145,7 +127,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 18000,
     'axles': 3,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_24ft',
@@ -153,7 +134,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 20000,
     'axles': 4,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_28ft',
@@ -161,7 +141,6 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 25000,
     'axles': 4,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.webp',
   },
   {
     'id': 'trailer_32ft',
@@ -169,18 +148,14 @@ const List<Map<String, dynamic>> kTruckCatalogue = [
     'cap_kg': 30000,
     'axles': 5,
     'cat': 'full_load',
-    'img': 'assets/images/trailer.webp',
   },
 ];
 
 const double kFullLoadThresholdKg = 5000;
 
-/// Returns the image asset path for any truck_type string from Supabase.
+/// The picture of a truck type, the same one as on quotations, the website and
+/// the web app. A type that is not in the list gets a usual open truck.
 String truckImage(String? truckType) {
-  if (truckType == null) return 'assets/images/open_large.webp';
-  final match = kTruckCatalogue.firstWhere(
-    (t) => t['id'] == truckType,
-    orElse: () => <String, dynamic>{},
-  );
-  return (match['img'] as String?) ?? 'assets/images/open_large.webp';
+  final known = kTruckCatalogue.any((t) => t['id'] == truckType);
+  return 'assets/images/${known ? truckType : 'open_22ft'}.webp';
 }
