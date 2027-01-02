@@ -71,6 +71,7 @@ void main() {
     'details': () => '/m/shipment/${addLong('in_transit_to_transporter').id}',
     'tags': () => '/m/shipment/${addLong('assigned').id}/tags',
     'confirm': () => '/m/confirm?id=${addLong('pending').id}',
+    'damage': () => '/m/shipment/${SampleStore.instance.damage.keys.single}',
     'proof': () {
       final s = store.shipments.firstWhere((s) => s.isDelivered);
       return '/m/shipment/${s.id}/proof';

@@ -229,6 +229,27 @@ class SupabaseIndustryRepository implements IndustryRepository {
   );
 
   @override
+  Future<List<DamageReport>> getDamageReports(String shipmentId) async => [
+    // An older server says nothing about it.
+    for (final r in _rows(
+      (await _shipment(shipmentId))?['damage_reports'] ?? const [],
+    ))
+      DamageReport(
+        id: r['id'] as String,
+        createdAt: _time(r['created_at']),
+        packages: [for (final n in r['packages'] as List) (n as num).toInt()],
+        photos: [...(r['photos'] as List).cast<String>()],
+        note: r['note'] as String?,
+      ),
+  ];
+
+  @override
+  Future<Uint8List> damagePhoto(String path) => _call(
+    'damage_photo',
+    () => _client.storage.from('damage-photos').download(path),
+  );
+
+  @override
   Future<List<PackageTag>> getTags(String shipmentId) async => [
     for (final p in _rows(
       await _rpc('list_packages', {'p_shipment_id': shipmentId}),

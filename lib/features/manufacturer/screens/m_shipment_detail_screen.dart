@@ -16,6 +16,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatKg, formatRupees, goBack;
 import 'm_create_shipment_screen.dart';
+import 'm_damage_card.dart';
 import 'm_rebook.dart';
 import 'm_shipment_cancel.dart';
 import 'm_shipment_parts.dart';
@@ -36,6 +37,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
   ShipmentModel? _shipment;
   List<StatusUpdate> _updates = [];
   DeliveryProof? _proof;
+  List<DamageReport> _damage = [];
   DeliveryCode? _code;
   Invoice? _invoice;
   StreamSubscription<void>? _changes;
@@ -61,12 +63,15 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
   @override
   Future<VoidCallback> fetch() async {
     final id = widget.shipmentId;
-    final ((shipment, updates), proof) = await together(
+    final ((shipment, updates), (proof, damage)) = await together(
       together(
         industryRepository.getShipment(id),
         industryRepository.getStatusUpdates(id),
       ),
-      industryRepository.getProof(id),
+      together(
+        industryRepository.getProof(id),
+        industryRepository.getDamageReports(id),
+      ),
     );
     // The server makes the invoice at delivery, so do not ask earlier.
     final invoice = shipment?.status == 'delivered'
@@ -82,6 +87,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
       _shipment = shipment;
       _updates = updates;
       _proof = proof;
+      _damage = damage;
       _invoice = invoice;
     };
   }
@@ -218,6 +224,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           _DriverCard(shipment: s)
         else if (status.stage == 0)
           const _WaitingCard(),
+        if (_damage.isNotEmpty) DamageCard(reports: _damage, total: s.quantity),
         if (s.canEdit)
           F1Button(
             'Change booking',
