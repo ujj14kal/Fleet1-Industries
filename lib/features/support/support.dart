@@ -13,6 +13,7 @@ enum SupportTopic {
   booking('A booking'),
   account('Login or account'),
   app('App problem'),
+  terms('Question about the terms'),
   other('Something else'),
 
   /// Cannot be chosen: they begin at a booking, or at a request to the API.
@@ -29,10 +30,13 @@ enum SupportTopic {
   static SupportTopic parse(Object? code) =>
       values.firstWhere((t) => t.code == code, orElse: () => other);
 
+  /// For somebody who has not agreed to the terms: there is no booking yet.
+  static const beforeTerms = [terms, account, app, other];
+
   /// What can be wrong now. Goods that were not picked up cannot be damaged,
   /// and a delivered truck is not late. [status] is null without a booking.
   static List<SupportTopic> fitting(String? status) => switch (status) {
-    null => const [booking, payment, account, app, other],
+    null => const [booking, payment, account, app, terms, other],
     'cancelled' => const [payment, app, other],
     'pending' ||
     'assigned' => const [latePickup, driver, details, payment, app, other],
@@ -110,6 +114,9 @@ class SupportRequest {
   final DateTime lastMessageAt;
   final String? shipmentId, shipmentCode;
 
+  /// Answers also go there by email.
+  final String? email;
+
   /// Only with [SupportTopic.api].
   final ReportedRequest? reported;
 
@@ -125,6 +132,7 @@ class SupportRequest {
     required this.lastMessageAt,
     this.shipmentId,
     this.shipmentCode,
+    this.email,
     this.reported,
     this.messages = const [],
   });
@@ -138,6 +146,7 @@ class SupportRequest {
     lastMessageAt: DateTime.parse(j['last_message_at'] as String),
     shipmentId: j['shipment_id'] as String?,
     shipmentCode: j['shipment_code'] as String?,
+    email: j['reply_email'] as String?,
     reported: j['api'] == null
         ? null
         : ReportedRequest.fromJson(Map<String, dynamic>.from(j['api'] as Map)),
@@ -166,6 +175,9 @@ abstract interface class SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+
+    /// FLEET1's answers also go there. Empty is fine.
+    String email = '',
     required String key,
   });
   Future<SupportRequest> send(String id, String message, {required String key});
@@ -210,6 +222,7 @@ class ServerSupport implements SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+    String email = '',
     required String key,
   }) async => _read(
     await _rpc('open_support_request', {
@@ -217,6 +230,7 @@ class ServerSupport implements SupportDesk {
       'p_message': message,
       'p_shipment_id': shipmentId,
       'p_key': key,
+      if (email.isNotEmpty) 'p_email': email,
     }),
   );
 
@@ -279,6 +293,7 @@ class SampleSupport implements SupportDesk {
     status: status,
     shipmentId: r.shipmentId,
     shipmentCode: r.shipmentCode,
+    email: r.email,
     reported: r.reported,
     lastMessage: body ?? r.lastMessage,
     lastMessageAt: body == null ? r.lastMessageAt : DateTime.now(),
@@ -332,6 +347,7 @@ class SampleSupport implements SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+    String email = '',
     ReportedRequest? reported,
     required String key,
   }) => _once(key, () {
@@ -346,6 +362,7 @@ class SampleSupport implements SupportDesk {
         lastMessageAt: DateTime.now(),
         shipmentId: shipmentId,
         shipmentCode: shipmentId == null ? null : 'your shipment',
+        email: email.isEmpty ? null : email,
         reported: reported,
       ),
       SupportStatus.open,

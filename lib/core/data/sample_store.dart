@@ -184,6 +184,7 @@ class SampleStore {
       fullName: 'Asha Verma',
       companyName: 'Sample Industries Pvt. Ltd.',
       phone: '9000000001',
+      email: 'asha@example.com',
       role: 'manufacturer',
       company: const CompanyProfile(
         address: 'Plot 12, Industrial Area Phase 1',

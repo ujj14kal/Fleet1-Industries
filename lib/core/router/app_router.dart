@@ -37,6 +37,12 @@ SupportKit get _supportKit => SupportKit(
   errorText: errorMessage,
   fresh: industryDataChanged,
   person: AuthService.profile.value?.id ?? '',
+  signedInAs: [
+    ?AuthService.profile.value?.fullName,
+    ?AuthService.profile.value?.companyName,
+  ].join(', '),
+  email: AuthService.profile.value?.email ?? '',
+  agreed: AuthService.profile.value?.terms.agreed ?? true,
   bookings: () async => [
     for (final s in (await industryRepository.listShipments(limit: 20)).items)
       (
@@ -51,12 +57,14 @@ SupportKit get _supportKit => SupportKit(
 final appRouter = GoRouter(
   navigatorKey: rootKey,
   initialLocation: '/splash',
-  // Who has not agreed to the terms sees only them, whatever was asked for.
+  // Who has not agreed to the terms sees only them and the help pages,
+  // whatever was asked for.
   refreshListenable: AuthService.profile,
   redirect: (_, state) {
     final me = AuthService.profile.value, path = state.uri.path;
     if (me != null && !me.terms.agreed) {
-      return path.startsWith('/m/') ? '/terms' : null;
+      final help = path == '/m/support' || path.startsWith('/m/support/');
+      return path.startsWith('/m/') && !help ? '/terms' : null;
     }
     return path == '/terms' ? (me == null ? '/login' : '/m/home') : null;
   },

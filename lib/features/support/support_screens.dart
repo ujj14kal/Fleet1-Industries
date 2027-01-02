@@ -27,6 +27,16 @@ class SupportKit {
 
   /// The newest bookings, for the question which one an issue is about.
   final Future<List<SupportBooking>> Function()? bookings;
+
+  /// Name and company, so that people see whose account gets the answer.
+  final String signedInAs;
+
+  /// The one of the login, or empty. Filled in on the form.
+  final String email;
+
+  /// Before that, this is "Need help?" on the page with the terms, and
+  /// nothing else of the app opens.
+  final bool agreed;
   const SupportKit({
     required this.desk,
     required this.home,
@@ -35,6 +45,9 @@ class SupportKit {
     required this.fresh,
     this.person = '',
     this.bookings,
+    this.signedInAs = '',
+    this.email = '',
+    this.agreed = true,
   });
 }
 
@@ -537,6 +550,9 @@ class _Draft {
   final String _place;
   String? topic, key, sent;
 
+  /// Null until it is changed: then it is the one of the login.
+  String? email;
+
   /// The chosen booking, with what the form shows of it.
   String? shipment, booking, status;
   String message = '';
@@ -552,6 +568,7 @@ class _Draft {
       status = j['status'] as String?;
       key = j['key'] as String?;
       sent = j['sent'] as String?;
+      email = j['email'] as String?;
       message = j['message'] as String? ?? '';
     } catch (_) {
       // An unreadable draft is an empty form.
@@ -569,6 +586,7 @@ class _Draft {
           'status': status,
           'key': key,
           'sent': sent,
+          'email': email,
           'message': message,
         }),
       );
@@ -602,17 +620,21 @@ class NewSupportScreen extends StatefulWidget {
   State<NewSupportScreen> createState() => _NewSupportScreenState();
 }
 
+final _looksLikeEmail = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
 class _NewSupportScreenState extends State<NewSupportScreen> {
   late final _draft = _Draft(widget.kit.person, widget.shipmentId);
   final _message = TextEditingController();
+  late final _email = TextEditingController(text: widget.kit.email);
   List<SupportBooking> _bookings = const [];
-  String? _error;
+  String? _error, _emailError;
   bool _sending = false, _sent = false;
 
   @override
   void initState() {
     super.initState();
     _message.addListener(_typed);
+    _email.addListener(_typed);
     _start();
   }
 
@@ -620,9 +642,11 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
     await _draft.load();
     if (!mounted) return;
     setState(() {
+      final email = _draft.email;
       if (_message.text.isEmpty) _message.text = _draft.message;
+      if (email != null) _email.text = email;
     });
-    if (widget.shipmentId != null) return;
+    if (widget.shipmentId != null || !widget.kit.agreed) return;
     try {
       final rows = await widget.kit.bookings?.call();
       if (!mounted || rows == null) return;
@@ -640,12 +664,15 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
   @override
   void dispose() {
     _message.dispose();
+    _email.dispose();
     super.dispose();
   }
 
   void _typed() {
-    if (_sent || _draft.message == _message.text) return;
+    final email = _email.text, was = _draft.email ?? widget.kit.email;
+    if (_sent || (_draft.message == _message.text && email == was)) return;
     _draft.message = _message.text;
+    if (email != was) _draft.email = email;
     _draft.save();
   }
 
@@ -654,29 +681,39 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
     _draft.save();
   }
 
-  List<SupportTopic> get _topics => SupportTopic.fitting(
-    widget.shipmentId == null
-        ? _draft.status
-        : widget.shipmentStatus ?? 'unknown',
-  );
+  List<SupportTopic> get _topics => widget.kit.agreed
+      ? SupportTopic.fitting(
+          widget.shipmentId == null
+              ? _draft.status
+              : widget.shipmentStatus ?? 'unknown',
+        )
+      : SupportTopic.beforeTerms;
 
   /// Null when the booking has moved on and the choice no longer fits.
   SupportTopic? get _topic =>
-      _topics.where((t) => t.code == _draft.topic).firstOrNull;
+      _topics.where((t) => t.code == _draft.topic).firstOrNull ??
+      (widget.kit.agreed ? null : SupportTopic.terms);
 
   Future<void> _send() async {
     if (_sending || _sent) return;
     final topic = _topic, text = _message.text.trim();
+    final email = _email.text.trim();
     if (topic == null) {
       return setState(() => _error = 'Choose what it is about.');
     }
     if (text.isEmpty) return setState(() => _error = 'Write what is wrong.');
+    if (email.isNotEmpty && !_looksLikeEmail.hasMatch(email)) {
+      return setState(() {
+        _error = null;
+        _emailError = 'Enter a valid email address, or leave it empty.';
+      });
+    }
     setState(() {
-      _error = null;
+      _error = _emailError = null;
       _sending = true;
     });
     final shipment = widget.shipmentId ?? _draft.shipment;
-    final what = '${topic.code}|$shipment|$text';
+    final what = '${topic.code}|$shipment|$email|$text';
     if (_draft.sent != what || _draft.key == null) {
       _draft
         ..sent = what
@@ -688,6 +725,7 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
         topic,
         text,
         shipmentId: shipment,
+        email: email,
         key: _draft.key!,
       );
       _sent = true;
@@ -742,71 +780,111 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
     body: Column(
       children: [
         F1Header.bar(
-          title: 'Report an issue',
+          title: widget.kit.agreed ? 'Report an issue' : 'Need help?',
           onBack: () => _back(context, widget.kit),
         ),
         Expanded(
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(F1Space.gutter),
-            children: [
-              if (widget.shipmentId case final id?) ...[
-                F1Panel(
-                  zones: [
-                    Text(
-                      'About ${widget.shipmentCode ?? 'your booking'}',
-                      style: F1Text.rowName,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ReportedIssues(
-                  desk: widget.kit.desk,
-                  home: widget.kit.home,
-                  fresh: widget.kit.fresh,
-                  shipmentId: id,
-                ),
-                const SizedBox(height: 16),
-              ] else if (_bookings.isNotEmpty || _draft.shipment != null) ...[
-                F1Panel(
-                  padding: EdgeInsets.zero,
-                  zones: [
-                    F1Row(
-                      title: 'Which booking?',
-                      sub: _draft.booking ?? 'Not about one booking',
-                      onTap: _pickBooking,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
-              Text('What is it about?', style: F1Text.label),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final t in _topics)
-                    F1ChoicePill(
-                      label: t.label,
-                      selected: t == _topic,
-                      onTap: () => _choose(() => _draft.topic = t.code),
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.shipmentId case final id?) ...[
+                  F1Panel(
+                    zones: [
+                      Text(
+                        'About ${widget.shipmentCode ?? 'your booking'}',
+                        style: F1Text.rowName,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  ReportedIssues(
+                    desk: widget.kit.desk,
+                    home: widget.kit.home,
+                    fresh: widget.kit.fresh,
+                    shipmentId: id,
+                  ),
+                  const SizedBox(height: 16),
+                ] else if (_bookings.isNotEmpty || _draft.shipment != null) ...[
+                  F1Panel(
+                    padding: EdgeInsets.zero,
+                    zones: [
+                      F1Row(
+                        title: 'Which booking?',
+                        sub: _draft.booking ?? 'Not about one booking',
+                        onTap: _pickBooking,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                 ],
-              ),
-              const SizedBox(height: 16),
-              F1Field(
-                label: 'What is wrong?',
-                controller: _message,
-                minLines: 4,
-                maxLines: 8,
-                error: _error,
-                hint: 'Do not write passwords, codes or bank details here.',
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(2000)],
-              ),
-              const SizedBox(height: 16),
-              F1Button('Send to FLEET1', loading: _sending, onPressed: _send),
-            ],
+                if (widget.kit.signedInAs case final who when who.isNotEmpty)
+                  Text('Signed in as $who', style: F1Text.label),
+                Text(
+                  'FLEET1 answers in this app, under Help and support.',
+                  style: F1Text.body.copyWith(color: F1Colors.ink2),
+                ),
+                if (widget.kit.agreed)
+                  const SizedBox(height: 16)
+                else ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: F1Link(
+                      'See your requests and answers',
+                      onTap: () => context.push('${widget.kit.home}/support'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text('What is it about?', style: F1Text.label),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final t in _topics)
+                      F1ChoicePill(
+                        label: t.label,
+                        selected: t == _topic,
+                        onTap: () => _choose(() => _draft.topic = t.code),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                F1Field(
+                  label: widget.kit.agreed
+                      ? 'What is wrong?'
+                      : 'How can we help?',
+                  controller: _message,
+                  minLines: 4,
+                  maxLines: 8,
+                  error: _error,
+                  hint: 'Do not write passwords, codes or bank details here.',
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: [LengthLimitingTextInputFormatter(2000)],
+                ),
+                const SizedBox(height: 16),
+                ListenableBuilder(
+                  listenable: _email,
+                  builder: (_, _) => F1Field(
+                    label: 'Your email (optional)',
+                    controller: _email,
+                    placeholder: 'name@company.com',
+                    error: _emailError,
+                    hint: _email.text.trim().isEmpty
+                        ? 'Without an email, the answer comes only in this app.'
+                        : 'The answer also comes to this email.',
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    autocorrect: false,
+                    inputFormatters: [LengthLimitingTextInputFormatter(254)],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                F1Button('Send to FLEET1', loading: _sending, onPressed: _send),
+              ],
+            ),
           ),
         ),
       ],
@@ -970,8 +1048,7 @@ class _SupportTalkScreenState extends State<SupportTalkScreen> {
           icon: F1Icons.check,
           title: 'FLEET1 has your issue',
           body:
-              'The number is ${r.code}. You get a notification when FLEET1 '
-              'answers.',
+              'The number is ${r.code}. ${r.email == null ? 'The answer comes here.' : 'The answer comes here and to ${r.email}.'} ${widget.kit.agreed ? 'You also get a notification.' : 'You find it again under Need help?'}',
         ),
       if (r.status == SupportStatus.solved)
         const F1Notice(

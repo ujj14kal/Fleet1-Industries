@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/repositories/industry_repository.dart';
 import '../../core/services/auth_service.dart';
@@ -49,7 +50,6 @@ class IndustryTerms extends StatelessWidget {
         return errorMessage(e);
       }
     },
-    onSupport: () =>
-        writeEmail(context, kSupportEmail, subject: 'Question about the terms'),
+    onHelp: () => context.push('/m/support/new'),
   );
 }

@@ -102,6 +102,9 @@ class ProfileModel {
   final String? fullName;
   final String? companyName;
   final String? phone;
+
+  /// Null for somebody who signs in with a number only.
+  final String? email;
   final String
   role; // 'manufacturer' | 'transporter' | 'ops' | 'admin' | 'driver'
   final CompanyProfile company;
@@ -119,6 +122,7 @@ class ProfileModel {
     this.fullName,
     this.companyName,
     this.phone,
+    this.email,
     required this.role,
     this.company = const CompanyProfile(),
     this.isActive = true,
@@ -140,6 +144,7 @@ class ProfileModel {
     fullName: json['full_name'] as String?,
     companyName: json['company_name'] as String?,
     phone: json['phone'] as String?,
+    email: json['email'] as String?,
     role: json['role'] as String? ?? 'manufacturer',
     isActive: json['is_active'] as bool? ?? true,
     createdAt: json['created_at'] != null
@@ -172,6 +177,7 @@ class ProfileModel {
     fullName: fullName ?? this.fullName,
     companyName: companyName ?? this.companyName,
     phone: phone ?? this.phone,
+    email: email,
     company: company ?? this.company,
   );
 
