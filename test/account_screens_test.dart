@@ -11,7 +11,6 @@ import 'package:fleet1_app/core/theme/app_theme.dart';
 import 'package:fleet1_app/design/design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The profile, settings and the small screens that open from them.
@@ -94,13 +93,6 @@ String where() => appRouter.state.uri.path;
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    PackageInfo.setMockInitialValues(
-      appName: 'Fleet1 Logistics',
-      packageName: 'test',
-      version: '4.5.6',
-      buildNumber: '1',
-      buildSignature: '',
-    );
     store.seed();
     industryRepository = SampleIndustryRepository();
     AuthService.profile.value = null;
