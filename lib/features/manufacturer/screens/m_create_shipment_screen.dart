@@ -614,7 +614,14 @@ class _MCreateTabState extends State<MCreateTab> {
             'date': 'The pickup date has passed. Choose a new one.',
         };
       case 1:
-        return {..._delivery.whereProblems(), ..._delivery.whoProblems()};
+        return {
+          ..._delivery.whereProblems(),
+          if (_delivery.place.placeId != null &&
+              _delivery.place.placeId == _pickup.place.placeId)
+            'delivery address':
+                'This is the pickup address. Choose where the goods go.',
+          ..._delivery.whoProblems(),
+        };
       case 2:
         final units = int.tryParse(_units.text.trim()) ?? 0;
         return {

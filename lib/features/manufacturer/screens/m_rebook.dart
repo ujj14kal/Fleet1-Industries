@@ -14,10 +14,14 @@ import 'm_create_shipment_screen.dart';
 DateTime tomorrow() =>
     DateUtils.dateOnly(DateTime.now().add(const Duration(days: 1)));
 
-/// Books the same trip again: this button, a look at the details, and Confirm.
+/// Books a finished trip again: this button, a look at the details, and Confirm.
 class RebookButton extends StatefulWidget {
   const RebookButton(this.shipment, {super.key, this.small = false});
   final ShipmentModel shipment;
+
+  /// Only a finished trip, and only for people who may book.
+  static bool fits(ShipmentModel s) =>
+      !s.isActive && (AuthService.profile.value?.canBook ?? true);
 
   /// Under a row of a list.
   final bool small;
@@ -47,6 +51,12 @@ class _RebookButtonState extends State<RebookButton> {
     final s = await industryRepository.getShipment(widget.shipment.id);
     if (!mounted) return;
     if (s == null) return showF1Toast(context, 'This booking was not found.');
+    if (s.isActive) {
+      return showF1Toast(
+        context,
+        'This trip is not finished yet. You can book it again after it is delivered.',
+      );
+    }
     if (!await companyChecked(context) || !mounted) return;
     final root = Navigator.of(context, rootNavigator: true);
     final router = GoRouter.of(context);
@@ -73,7 +83,7 @@ class _RebookButtonState extends State<RebookButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (!(AuthService.profile.value?.canBook ?? true)) {
+    if (!RebookButton.fits(widget.shipment)) {
       return const SizedBox.shrink();
     }
     return Semantics(
