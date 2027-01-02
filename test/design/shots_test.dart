@@ -62,7 +62,8 @@ void main() {
       final [route, ...rest] = shot.split('@');
       if (!kit) {
         // The page that comes before everything else.
-        AuthService.profile.value = route.endsWith('/terms')
+        AuthService.profile.value =
+            route.endsWith('/terms') || route.endsWith('?before')
             ? SampleStore.instance.profile!.change(
                 terms: const Terms(agreed: false),
               )

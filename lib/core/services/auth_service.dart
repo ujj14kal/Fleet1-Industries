@@ -363,8 +363,15 @@ class AuthService {
                   'FLEET1.',
       );
     }
+    final email = _client.auth.currentUser?.email;
     return ProfileModel.fromJson(
-      {...details, 'role': 'manufacturer', 'company_name': company!['name']},
+      {
+        ...details,
+        'role': 'manufacturer',
+        'company_name': company!['name'],
+        // The server makes one up for a login with a number only.
+        'email': email?.endsWith('.invalid') ?? true ? null : email,
+      },
       teamRole: TeamRole.values.byName(member!['role'] as String),
       company: await _loadCompany(),
       terms: Terms.fromJson(_map(await terms)),

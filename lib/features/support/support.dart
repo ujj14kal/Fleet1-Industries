@@ -13,6 +13,7 @@ enum SupportTopic {
   booking('A booking'),
   account('Login or account'),
   app('App problem'),
+  terms('Question about the terms'),
   other('Something else'),
 
   /// Cannot be chosen: they begin at a booking, or at a request to the API.
@@ -29,10 +30,13 @@ enum SupportTopic {
   static SupportTopic parse(Object? code) =>
       values.firstWhere((t) => t.code == code, orElse: () => other);
 
+  /// For somebody who has not agreed to the terms: there is no booking yet.
+  static const beforeTerms = [terms, account, app, other];
+
   /// What can be wrong now. Goods that were not picked up cannot be damaged,
   /// and a delivered truck is not late. [status] is null without a booking.
   static List<SupportTopic> fitting(String? status) => switch (status) {
-    null => const [booking, payment, account, app, other],
+    null => const [booking, payment, account, app, terms, other],
     'cancelled' => const [payment, app, other],
     'pending' ||
     'assigned' => const [latePickup, driver, details, payment, app, other],
@@ -166,6 +170,9 @@ abstract interface class SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+
+    /// Where FLEET1 may write back. Empty is fine.
+    String email = '',
     required String key,
   });
   Future<SupportRequest> send(String id, String message, {required String key});
@@ -210,6 +217,7 @@ class ServerSupport implements SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+    String email = '',
     required String key,
   }) async => _read(
     await _rpc('open_support_request', {
@@ -217,6 +225,7 @@ class ServerSupport implements SupportDesk {
       'p_message': message,
       'p_shipment_id': shipmentId,
       'p_key': key,
+      if (email.isNotEmpty) 'p_email': email,
     }),
   );
 
@@ -251,6 +260,9 @@ class SampleSupport implements SupportDesk {
 
   final _all = <String, SupportRequest>{};
   final _done = <String, String>{};
+
+  /// For tests: where FLEET1 may write back.
+  final emails = <String>[];
 
   SupportRequest _find(String id) =>
       _all[id] ?? (throw StateError('Request not found.'));
@@ -332,9 +344,11 @@ class SampleSupport implements SupportDesk {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+    String email = '',
     ReportedRequest? reported,
     required String key,
   }) => _once(key, () {
+    if (email.isNotEmpty) emails.add(email);
     final n = '${Random().nextInt(0x7fffffff).toRadixString(16)}${_all.length}';
     return _with(
       SupportRequest(

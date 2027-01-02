@@ -258,7 +258,12 @@ void main() {
     appRouter.go('/m/team');
     await tester.pumpAndSettle();
     expect(find.text('Before you start'), findsOneWidget);
-    expect(find.text('support@fleet1.in'), findsOneWidget);
+    await tap(tester, find.text('Need help?'));
+    expect(find.text('Question about the terms'), findsOneWidget);
+    expect(find.text('asha@example.com'), findsOneWidget);
+    appRouter.go('/m/supporters');
+    await tester.pumpAndSettle();
+    expect(place, '/terms');
     expect(find.text('FLEET1 is not responsible for any loss'), findsOneWidget);
     await press(tester, 'Agree and continue');
     expect(AuthService.profile.value!.terms.agreed, isFalse);

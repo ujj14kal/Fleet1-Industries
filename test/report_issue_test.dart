@@ -68,7 +68,7 @@ void main() {
       await settle(t);
       expect(find.text('About SHP-1'), findsOneWidget);
       await t.tap(find.text(fits));
-      await t.enterText(find.byType(TextField), 'Please look at this');
+      await t.enterText(find.byType(TextField).first, 'Please look at this');
       await t.tap(find.text('Send to FLEET1'));
       await settle(t);
       expect(find.text('FLEET1 has your issue'), findsOneWidget);

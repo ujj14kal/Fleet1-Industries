@@ -19,6 +19,7 @@ void main() {
     double letters = 1,
     Size size = const Size(360, 740),
     Map<String, Object> kept = const {},
+    bool agreed = true,
   }) async {
     var keys = 0;
     offline = false;
@@ -41,6 +42,8 @@ void main() {
             errorText: (e) => '$e',
             fresh: fresh,
             person: 'p1',
+            email: 'me@example.com',
+            agreed: agreed,
             bookings: () async => const [
               (
                 id: 's1',
@@ -78,7 +81,10 @@ void main() {
     await press(tester, find.text('Send to FLEET1'));
     expect(find.text('Choose what it is about.'), findsOneWidget);
     await press(tester, find.text('Bill or payment'));
-    await tester.enterText(find.byType(TextField), 'Was my payment received?');
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Was my payment received?',
+    );
     await press(tester, find.text('Send to FLEET1'));
 
     expect(find.text('Was my payment received?'), findsOneWidget);
@@ -102,6 +108,33 @@ void main() {
     expect(find.text('Solved'), findsOneWidget);
   });
 
+  testWidgets('before the terms: a question, with an email for the answer', (
+    tester,
+  ) async {
+    await show(tester, '/x/support/new', agreed: false);
+    expect(find.text('Need help?'), findsOneWidget);
+    expect(find.text('Which booking?'), findsNothing);
+    final email = find.byType(TextField).last;
+    expect(tester.widget<TextField>(email).controller!.text, 'me@example.com');
+    await tester.enterText(find.byType(TextField).first, 'Who pays?');
+    await tester.enterText(email, 'other@');
+    await press(tester, find.text('Send to FLEET1'));
+    expect(find.textContaining('or leave it empty'), findsOneWidget);
+    expect(await desk.list(), isEmpty);
+
+    // What was typed stays when the page is opened again.
+    router.go('/x/profile');
+    await tester.pumpAndSettle();
+    router.go('/x/support/new');
+    await tester.pumpAndSettle();
+    expect(find.text('other@'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'other@example.com');
+    await press(tester, find.text('Send to FLEET1'));
+    expect((await desk.list()).single.topic, SupportTopic.terms);
+    expect(desk.emails, ['other@example.com']);
+    expect(find.textContaining('The answer comes here'), findsOneWidget);
+  });
+
   testWidgets('offline: nothing typed is lost, nothing is sent twice', (
     tester,
   ) async {
@@ -109,7 +142,7 @@ void main() {
     expect(find.text('About SHP-1'), findsOneWidget);
     expect(find.text('Late pickup'), findsNothing);
     await press(tester, find.text('Late delivery'));
-    await tester.enterText(find.byType(TextField), 'Where is it?');
+    await tester.enterText(find.byType(TextField).first, 'Where is it?');
     offline = true;
     await press(tester, find.text('Send to FLEET1'));
     expect(find.textContaining('Not sent yet. No internet'), findsOneWidget);
@@ -130,7 +163,7 @@ void main() {
     final r = (await desk.list()).single;
     expect((r.shipmentId, r.topic), ('s1', SupportTopic.lateDelivery));
 
-    await tester.enterText(find.byType(TextField), 'Hello?');
+    await tester.enterText(find.byType(TextField).first, 'Hello?');
     offline = true;
     await press(tester, find.text('Send'));
     expect(find.text('Hello?'), findsOneWidget);
@@ -151,7 +184,7 @@ void main() {
     router.go('/x/support/new?shipment=s1&code=SHP-1&state=pending');
     await tester.pumpAndSettle();
     await press(tester, find.text('Late pickup'));
-    await tester.enterText(find.byType(TextField), 'No truck here');
+    await tester.enterText(find.byType(TextField).first, 'No truck here');
     await press(tester, find.text('Send to FLEET1'));
     expect(find.textContaining('Not sent yet'), findsOneWidget);
     expect((await real.list()).length, 1);
@@ -168,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Your issues'), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
       isEmpty,
     );
   });
@@ -182,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SHP-1, Jaipur to Pune'), findsOneWidget);
     await press(tester, find.text('Damaged or missing goods'));
-    await tester.enterText(find.byType(TextField), 'Two boxes are wet');
+    await tester.enterText(find.byType(TextField).first, 'Two boxes are wet');
     await press(tester, find.text('Send to FLEET1'));
     final r = (await desk.list()).single;
     expect((r.shipmentId, r.topic), ('s1', SupportTopic.goods));
@@ -271,9 +304,9 @@ void main() {
     desk.answer(r.id, 'Which giraffe?');
     fresh.value++;
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField).first, findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'ZEBRA');
+    await tester.enterText(find.byType(TextField).first, 'ZEBRA');
     await tester.pumpAndSettle(const Duration(milliseconds: 400));
     expect(find.text('Which giraffe?'), findsOneWidget);
     expect(find.textContaining('Question'), findsNothing);
@@ -361,8 +394,14 @@ void main() {
       'p_shipment_id': 's',
       'p_key': 'k',
     });
-    await server.open(SupportTopic.lateDelivery, 'Hi', key: 'k');
+    await server.open(
+      SupportTopic.lateDelivery,
+      'Hi',
+      email: 'me@example.com',
+      key: 'k',
+    );
     expect(calls.last.$2!['p_topic'], 'late_delivery');
+    expect(calls.last.$2!['p_email'], 'me@example.com');
     await server.list(shipmentId: 's');
     expect(calls.last.$2!['p_shipment_id'], 's');
     expect(calls.last.$2!.containsKey('p_search'), isFalse);
@@ -395,6 +434,7 @@ class _LostAnswer extends SampleSupport {
     SupportTopic topic,
     String message, {
     String? shipmentId,
+    String email = '',
     ReportedRequest? reported,
     required String key,
   }) async {

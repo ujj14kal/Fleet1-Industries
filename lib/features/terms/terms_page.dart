@@ -13,7 +13,7 @@ class Terms {
 }
 
 /// Shown once after the first sign-in, and again when the terms change.
-/// Nothing else opens before. The same file is in both apps.
+/// Only the help pages open before. The same file is in both apps.
 class TermsPage extends StatefulWidget {
   const TermsPage({
     super.key,
@@ -22,13 +22,13 @@ class TermsPage extends StatefulWidget {
     required this.onTerms,
     required this.onPrivacy,
     required this.onAgree,
-    required this.onSupport,
+    required this.onHelp,
   });
 
   /// What matters most for this person: a title and a sentence.
   final List<(String, String)> points;
   final String company;
-  final VoidCallback onTerms, onPrivacy, onSupport;
+  final VoidCallback onTerms, onPrivacy, onHelp;
 
   /// Returns what went wrong, or null.
   final Future<String?> Function() onAgree;
@@ -139,14 +139,7 @@ class _TermsPageState extends State<TermsPage> {
                     onPressed: _read ? _agree : null,
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    'If you disagree with anything, write to us first.',
-                    style: F1Text.sub,
-                    textAlign: TextAlign.center,
-                  ),
-                  Center(
-                    child: F1Link('support@fleet1.in', onTap: widget.onSupport),
-                  ),
+                  Center(child: F1Link('Need help?', onTap: widget.onHelp)),
                 ],
               ),
             ),
