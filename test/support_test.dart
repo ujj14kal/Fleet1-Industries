@@ -42,6 +42,7 @@ void main() {
             errorText: (e) => '$e',
             fresh: fresh,
             person: 'p1',
+            signedInAs: 'Asha, Test Company',
             email: 'me@example.com',
             agreed: agreed,
             bookings: () async => const [
@@ -114,10 +115,16 @@ void main() {
     await show(tester, '/x/support/new', agreed: false);
     expect(find.text('Need help?'), findsOneWidget);
     expect(find.text('Which booking?'), findsNothing);
+    expect(find.text('Signed in as Asha, Test Company'), findsOneWidget);
     final email = find.byType(TextField).last;
     expect(tester.widget<TextField>(email).controller!.text, 'me@example.com');
     await tester.enterText(find.byType(TextField).first, 'Who pays?');
+    await tester.enterText(email, '');
+    await tester.pump();
+    expect(find.textContaining('only in this app'), findsOneWidget);
     await tester.enterText(email, 'other@');
+    await tester.pump();
+    expect(find.text('The answer also comes to this email.'), findsOneWidget);
     await press(tester, find.text('Send to FLEET1'));
     expect(find.textContaining('or leave it empty'), findsOneWidget);
     expect(await desk.list(), isEmpty);
@@ -131,8 +138,10 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'other@example.com');
     await press(tester, find.text('Send to FLEET1'));
     expect((await desk.list()).single.topic, SupportTopic.terms);
-    expect(desk.emails, ['other@example.com']);
-    expect(find.textContaining('The answer comes here'), findsOneWidget);
+    expect(
+      find.textContaining('The answer comes here and to other@example.com.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('offline: nothing typed is lost, nothing is sent twice', (

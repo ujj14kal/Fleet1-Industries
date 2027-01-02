@@ -37,6 +37,10 @@ SupportKit get _supportKit => SupportKit(
   errorText: errorMessage,
   fresh: industryDataChanged,
   person: AuthService.profile.value?.id ?? '',
+  signedInAs: [
+    ?AuthService.profile.value?.fullName,
+    ?AuthService.profile.value?.companyName,
+  ].join(', '),
   email: AuthService.profile.value?.email ?? '',
   agreed: AuthService.profile.value?.terms.agreed ?? true,
   bookings: () async => [

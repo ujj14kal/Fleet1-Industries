@@ -114,6 +114,9 @@ class SupportRequest {
   final DateTime lastMessageAt;
   final String? shipmentId, shipmentCode;
 
+  /// Answers also go there by email.
+  final String? email;
+
   /// Only with [SupportTopic.api].
   final ReportedRequest? reported;
 
@@ -129,6 +132,7 @@ class SupportRequest {
     required this.lastMessageAt,
     this.shipmentId,
     this.shipmentCode,
+    this.email,
     this.reported,
     this.messages = const [],
   });
@@ -142,6 +146,7 @@ class SupportRequest {
     lastMessageAt: DateTime.parse(j['last_message_at'] as String),
     shipmentId: j['shipment_id'] as String?,
     shipmentCode: j['shipment_code'] as String?,
+    email: j['reply_email'] as String?,
     reported: j['api'] == null
         ? null
         : ReportedRequest.fromJson(Map<String, dynamic>.from(j['api'] as Map)),
@@ -171,7 +176,7 @@ abstract interface class SupportDesk {
     String message, {
     String? shipmentId,
 
-    /// Where FLEET1 may write back. Empty is fine.
+    /// FLEET1's answers also go there. Empty is fine.
     String email = '',
     required String key,
   });
@@ -261,9 +266,6 @@ class SampleSupport implements SupportDesk {
   final _all = <String, SupportRequest>{};
   final _done = <String, String>{};
 
-  /// For tests: where FLEET1 may write back.
-  final emails = <String>[];
-
   SupportRequest _find(String id) =>
       _all[id] ?? (throw StateError('Request not found.'));
 
@@ -291,6 +293,7 @@ class SampleSupport implements SupportDesk {
     status: status,
     shipmentId: r.shipmentId,
     shipmentCode: r.shipmentCode,
+    email: r.email,
     reported: r.reported,
     lastMessage: body ?? r.lastMessage,
     lastMessageAt: body == null ? r.lastMessageAt : DateTime.now(),
@@ -348,7 +351,6 @@ class SampleSupport implements SupportDesk {
     ReportedRequest? reported,
     required String key,
   }) => _once(key, () {
-    if (email.isNotEmpty) emails.add(email);
     final n = '${Random().nextInt(0x7fffffff).toRadixString(16)}${_all.length}';
     return _with(
       SupportRequest(
@@ -360,6 +362,7 @@ class SampleSupport implements SupportDesk {
         lastMessageAt: DateTime.now(),
         shipmentId: shipmentId,
         shipmentCode: shipmentId == null ? null : 'your shipment',
+        email: email.isEmpty ? null : email,
         reported: reported,
       ),
       SupportStatus.open,

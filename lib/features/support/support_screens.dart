@@ -28,6 +28,9 @@ class SupportKit {
   /// The newest bookings, for the question which one an issue is about.
   final Future<List<SupportBooking>> Function()? bookings;
 
+  /// Name and company, so that people see whose account gets the answer.
+  final String signedInAs;
+
   /// The one of the login, or empty. Filled in on the form.
   final String email;
 
@@ -42,6 +45,7 @@ class SupportKit {
     required this.fresh,
     this.person = '',
     this.bookings,
+    this.signedInAs = '',
     this.email = '',
     this.agreed = true,
   });
@@ -815,11 +819,15 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (!widget.kit.agreed) ...[
-                  Text(
-                    'Write to FLEET1. The answer comes here in the app.',
-                    style: F1Text.body.copyWith(color: F1Colors.ink2),
-                  ),
+                if (widget.kit.signedInAs case final who when who.isNotEmpty)
+                  Text('Signed in as $who', style: F1Text.label),
+                Text(
+                  'FLEET1 answers in this app, under Help and support.',
+                  style: F1Text.body.copyWith(color: F1Colors.ink2),
+                ),
+                if (widget.kit.agreed)
+                  const SizedBox(height: 16)
+                else ...[
                   Align(
                     alignment: Alignment.centerLeft,
                     child: F1Link(
@@ -857,18 +865,21 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
                   inputFormatters: [LengthLimitingTextInputFormatter(2000)],
                 ),
                 const SizedBox(height: 16),
-                F1Field(
-                  label: 'Your email (optional)',
-                  controller: _email,
-                  placeholder: 'name@company.com',
-                  error: _emailError,
-                  hint:
-                      'So that FLEET1 can also write to you by email. It does '
-                      'not change your login.',
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  autocorrect: false,
-                  inputFormatters: [LengthLimitingTextInputFormatter(254)],
+                ListenableBuilder(
+                  listenable: _email,
+                  builder: (_, _) => F1Field(
+                    label: 'Your email (optional)',
+                    controller: _email,
+                    placeholder: 'name@company.com',
+                    error: _emailError,
+                    hint: _email.text.trim().isEmpty
+                        ? 'Without an email, the answer comes only in this app.'
+                        : 'The answer also comes to this email.',
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    autocorrect: false,
+                    inputFormatters: [LengthLimitingTextInputFormatter(254)],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 F1Button('Send to FLEET1', loading: _sending, onPressed: _send),
@@ -1037,7 +1048,7 @@ class _SupportTalkScreenState extends State<SupportTalkScreen> {
           icon: F1Icons.check,
           title: 'FLEET1 has your issue',
           body:
-              'The number is ${r.code}. ${widget.kit.agreed ? 'You get a notification when FLEET1 answers.' : 'The answer comes here. You find it again under Need help?'}',
+              'The number is ${r.code}. ${r.email == null ? 'The answer comes here.' : 'The answer comes here and to ${r.email}.'} ${widget.kit.agreed ? 'You also get a notification.' : 'You find it again under Need help?'}',
         ),
       if (r.status == SupportStatus.solved)
         const F1Notice(
