@@ -26,6 +26,7 @@ import '../../../shared/widgets/weight_rule_link.dart';
 import 'create_shipment/create_pieces.dart';
 import '../account/account_parts.dart' show confirmSheet;
 import 'm_booking_review_screen.dart';
+import 'm_insure.dart';
 import 'm_check_company_screen.dart';
 import 'm_edit_profile_screen.dart' show tenDigits;
 import 'm_rebook.dart' show tomorrow;
@@ -1367,17 +1368,7 @@ class _MCreateTabState extends State<MCreateTab> {
         ],
         last: true,
       ),
-      if (_goodsValue > 50000 && _eway.text.isEmpty) ...[
-        _gap,
-        const F1Notice(
-          title: 'You may need an e-way bill',
-          body:
-              'Goods worth more than ₹50,000 usually need one. Make it on the '
-              'government e-way bill website and give it to the driver at '
-              'pickup.',
-          kind: F1NoticeKind.warn,
-        ),
-      ],
+      if (needsEway(_goodsValue, _eway.text)) ...[_gap, const EwayNotice()],
       const SizedBox(height: 20),
       Text('Packaging', style: F1Text.label),
       const SizedBox(height: 8),

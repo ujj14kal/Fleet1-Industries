@@ -11,11 +11,17 @@ const kSupportEmail = 'support@fleet1.in';
 const kJoinEmail = 'info@fleet1.in';
 
 /// Google Play wants it inside the app too.
-Future<void> openPrivacyPolicy(BuildContext context) async {
+Future<void> openPrivacyPolicy(BuildContext context) =>
+    openWebsite(context, '/privacy.html');
+Future<void> openTerms(BuildContext context) =>
+    openWebsite(context, '/terms.html');
+
+/// A page of www.fleet1.in, in the phone's browser.
+Future<void> openWebsite(BuildContext context, String page) async {
   var opened = false;
   try {
     opened = await launchUrl(
-      Uri.https('www.fleet1.in', '/privacy.html'),
+      Uri.https('www.fleet1.in', page),
       mode: LaunchMode.externalApplication,
     );
   } catch (e, s) {

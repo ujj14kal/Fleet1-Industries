@@ -1,3 +1,4 @@
+import '../../features/terms/terms_page.dart' show Terms;
 import 'industry_models.dart' show TeamRole;
 
 /// What bills say about the company. Its owner fills it in once.
@@ -110,6 +111,9 @@ class ProfileModel {
   /// What this person may do in their company.
   final TeamRole teamRole;
 
+  /// Until they agreed, only the page with the terms opens.
+  final Terms terms;
+
   ProfileModel({
     required this.id,
     this.fullName,
@@ -120,13 +124,16 @@ class ProfileModel {
     this.isActive = true,
     this.createdAt,
     this.teamRole = TeamRole.owner,
+    this.terms = const Terms(),
   });
 
   factory ProfileModel.fromJson(
     Map<String, dynamic> json, {
     TeamRole teamRole = TeamRole.owner,
     CompanyProfile company = const CompanyProfile(),
+    Terms terms = const Terms(),
   }) => ProfileModel(
+    terms: terms,
     teamRole: teamRole,
     company: company,
     id: json['id'] as String,
@@ -154,7 +161,9 @@ class ProfileModel {
     String? companyName,
     String? phone,
     CompanyProfile? company,
+    Terms? terms,
   }) => ProfileModel(
+    terms: terms ?? this.terms,
     id: id,
     role: role,
     isActive: isActive,
