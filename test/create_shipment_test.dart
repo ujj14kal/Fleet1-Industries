@@ -12,6 +12,7 @@ import 'package:fleet1_app/core/services/auth_service.dart';
 import 'package:fleet1_app/core/services/booking_draft.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
 import 'package:fleet1_app/design/design.dart';
+import 'package:fleet1_app/shared/constants/truck_suggestions.dart';
 import 'package:fleet1_app/shared/widgets/location_form_sheet.dart';
 import 'package:fleet1_app/shared/widgets/pick_one.dart';
 import 'package:flutter/material.dart';
@@ -298,6 +299,51 @@ void main() {
     await tap(tester, find.text('Keep part load'));
     expect(find.text('Review your booking'), findsOneWidget);
     await close(tester);
+  });
+
+  testWidgets('suggested trucks open on request', (tester) async {
+    await open(tester, trip);
+    await fillRoute(tester);
+    await fillLoad(tester, '4000');
+    await tap(tester, find.text('Full truck'));
+    expect(find.text('Suggested for your load'), findsNothing);
+    await tap(tester, find.text('See suggested trucks'));
+    expect(find.text('Suggested for your load'), findsOneWidget);
+    expect(find.text('Other trucks'), findsOneWidget);
+    expect(find.byType(F1TruckCard), findsNWidgets(18));
+    expect(find.textContaining('Closed body'), findsNothing);
+    await type(tester, 'Longest piece (if you know it)', '21');
+    await settle(tester);
+    expect(find.text('Too short'), findsWidgets);
+    await tap(tester, find.textContaining('Open body, easy to load'));
+    await tap(tester, find.text('Back to the truck list'));
+    expect(find.text('Suggested for your load'), findsNothing);
+    expect(find.byType(F1TruckCard), findsNWidgets(18));
+    final chosen = tester
+        .widgetList<F1TruckCard>(find.byType(F1TruckCard))
+        .where((c) => c.selected && c.sub.startsWith('22 ft'));
+    expect(chosen, hasLength(1));
+    await close(tester);
+  });
+
+  test('suggestions always fit, the same ones as in the web app', () {
+    List<String> ids(double kg, [int ft = 0]) => [
+      for (final s in suggestTrucks(kg, ft)) s.truck['id'] as String,
+    ];
+    expect(ids(4000), ['container_19ft', 'open_19ft', 'container_20ft']);
+    expect(ids(4000, 21), ['container_22ft', 'open_22ft', 'half_daala_32ft']);
+    for (var kg = 1.0; kg <= 30000; kg += 250) {
+      for (final ft in [0, 14, 20, 23, 32]) {
+        final found = suggestTrucks(kg, ft);
+        expect(found, isNotEmpty);
+        expect({for (final s in found) s.truck['id']}, hasLength(found.length));
+        for (final (:truck, why: _) in found) {
+          expect(truck['cap_kg'], greaterThanOrEqualTo(kg));
+          expect(truckLengthFt(truck), greaterThanOrEqualTo(ft));
+        }
+      }
+    }
+    expect([ids(0), ids(30001), ids(5000, 33)], everyElement(isEmpty));
   });
 
   testWidgets('a load no truck can take stops at its step', (tester) async {
