@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/repositories/industry_repository.dart';
 import '../../core/services/auth_service.dart';
@@ -45,9 +44,7 @@ class IndustryTerms extends StatelessWidget {
         return errorMessage(e);
       }
     },
-    onLeave: () async {
-      await AuthService.signOut();
-      if (context.mounted) context.go('/login');
-    },
+    onSupport: () =>
+        writeEmail(context, kSupportEmail, subject: 'Question about the terms'),
   );
 }

@@ -22,17 +22,16 @@ class TermsPage extends StatefulWidget {
     required this.onTerms,
     required this.onPrivacy,
     required this.onAgree,
-    required this.onLeave,
+    required this.onSupport,
   });
 
   /// What matters most for this person: a title and a sentence.
   final List<(String, String)> points;
   final String company;
-  final VoidCallback onTerms, onPrivacy;
+  final VoidCallback onTerms, onPrivacy, onSupport;
 
   /// Returns what went wrong, or null.
   final Future<String?> Function() onAgree;
-  final Future<void> Function() onLeave;
 
   @override
   State<TermsPage> createState() => _TermsPageState();
@@ -53,12 +52,6 @@ class _TermsPageState extends State<TermsPage> {
       _busy = false;
       _error = error;
     });
-  }
-
-  Future<void> _leave() async {
-    setState(() => _busy = true);
-    await widget.onLeave();
-    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -126,10 +119,13 @@ class _TermsPageState extends State<TermsPage> {
                   onPressed: _read ? _agree : null,
                 ),
                 const SizedBox(height: 12),
-                F1Button(
-                  'Do not agree, sign out',
-                  kind: F1ButtonKind.ghost,
-                  onPressed: _busy ? null : _leave,
+                Text(
+                  'If you disagree with anything, write to us first.',
+                  style: F1Text.sub,
+                  textAlign: TextAlign.center,
+                ),
+                Center(
+                  child: F1Link('support@fleet1.in', onTap: widget.onSupport),
                 ),
               ],
             ),
