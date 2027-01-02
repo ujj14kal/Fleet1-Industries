@@ -238,6 +238,9 @@ void main() {
       await open(tester, '/m/shipments');
       // Twenty are here. The rows after them cannot be fetched.
       for (var i = 0; i < 6; i++) {
+        // Finished trips have a Rebook button, so their page is longer.
+        await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+        await settle(tester);
         await tap(tester, find.text('See next'));
       }
       expect(find.text('Try again'), findsOneWidget);

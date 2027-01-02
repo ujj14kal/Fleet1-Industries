@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/models/shipment_model.dart';
 import '../../../core/repositories/industry_repository.dart';
-import '../../../core/services/auth_service.dart';
 import '../../../design/design.dart';
 import '../../../shared/widgets/async_load.dart';
 import '../../../shared/widgets/fresh_when_seen.dart';
@@ -30,7 +29,7 @@ class OrderRow extends StatelessWidget {
           status: F1Status.of(s.status),
           onTap: () => context.push('/m/shipment/${s.id}'),
         ),
-        if (AuthService.profile.value?.canBook ?? true)
+        if (RebookButton.fits(s))
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: RebookButton(s, small: true),

@@ -32,6 +32,9 @@ class MBookingReviewScreen extends StatefulWidget {
   /// The booking that is made again. Its day and e-way bill can be changed here.
   final ShipmentModel? again;
 
+  /// The same booking, made already and still open.
+  final ShipmentModel? twin;
+
   /// The booking that is changed, and what is new in it. Null for a new one.
   final ShipmentModel? editing;
   final List<String> changed;
@@ -44,6 +47,7 @@ class MBookingReviewScreen extends StatefulWidget {
     required this.booking,
     required this.quote,
     this.again,
+    this.twin,
     this.editing,
     this.changed = const [],
     this.recheck,
@@ -325,6 +329,17 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                         'FLEET1 adds the price later. The bill will come on '
                         'your Billing and payments page.',
                   ),
+                  if (widget.twin case final twin? when !_sent) ...[
+                    const SizedBox(height: 16),
+                    F1Notice(
+                      title: 'You already have this booking open',
+                      icon: F1Icons.alert,
+                      body:
+                          '${twin.displayCode} has the same goods and route and '
+                          'is not delivered yet. Confirm only if you need '
+                          'another truck.',
+                    ),
+                  ],
                   if (!_isChange) ...[
                     const SizedBox(height: 16),
                     const NoCancelling(),

@@ -211,6 +211,28 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a trip that is not finished cannot be booked again', (t) async {
+    final s = store.addShipment({...booking, 'status': 'assigned'});
+    await shipment(t, s.id);
+    expect(find.text('Rebook'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the same booking that is still open is pointed out', (t) async {
+    final s = old();
+    final open = store.addShipment({...booking, 'status': 'pending'});
+    await shipment(t, s.id);
+    await t.tap(find.text('Rebook'));
+    await settle(t);
+    expect(find.text('You already have this booking open'), findsOneWidget);
+    expect(
+      find.textContaining('${open.displayCode} has the same goods'),
+      findsOneWidget,
+    );
+    expect(find.text('Confirm booking'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a lost answer is asked for again with the same key', (t) async {
     await shipment(t, old().id);
     await t.tap(find.text('Rebook'));
