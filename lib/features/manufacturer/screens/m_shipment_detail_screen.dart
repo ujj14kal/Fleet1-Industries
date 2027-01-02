@@ -208,7 +208,8 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             title: 'Is anything damaged or missing?',
             body:
                 'Report it at once with photos, and tell your insurer. The '
-                'transporter is responsible for the goods, not FLEET1.',
+                'transporter is responsible for goods damaged during the trip, '
+                'not FLEET1.',
           ),
         if (s.isAskedToCancel) ShipmentCancelling(shipment: s),
         if (_code case final code?)

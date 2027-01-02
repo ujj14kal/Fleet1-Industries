@@ -16,7 +16,9 @@ class InsureNotice extends StatelessWidget {
     kind: F1NoticeKind.warn,
     body:
         'If your goods${value == null ? '' : ' worth ${formatRupees(value!)}'} '
-        'are lost or damaged, the transporter is responsible, not FLEET1. The '
+        'are lost or damaged during the trip, the transporter is responsible, '
+        'not FLEET1. If they were already damaged when loaded, your business '
+        'bears the loss, so check them and take photos first. The '
         'law can limit what the transporter pays, and insurance is not '
         'included.',
     action: 'See cover',

@@ -66,68 +66,89 @@ class _TermsPageState extends State<TermsPage> {
             subtitle: 'Please read and agree to the terms of FLEET1',
           ),
           Expanded(
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-              children: [
-                F1Panel(
-                  zones: [
-                    for (final (title, text) in widget.points)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 2,
-                        children: [
-                          Text(title, style: F1Text.rowName),
-                          Text(text, style: F1Text.sub),
-                        ],
-                      ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  F1Panel(
+                    zones: [
+                      for (final (title, text) in widget.points)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(title, style: F1Text.rowName),
+                            // Words between two stars are bold.
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  for (final (i, part)
+                                      in text.split('**').indexed)
+                                    TextSpan(
+                                      text: part,
+                                      style: i.isOdd
+                                          ? const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: F1Colors.ink,
+                                            )
+                                          : null,
+                                    ),
+                                ],
+                              ),
+                              style: F1Text.sub,
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: F1Link(
+                      'Read the full terms of service',
+                      onTap: widget.onTerms,
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: F1Link(
+                      'Read the privacy policy',
+                      onTap: widget.onPrivacy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  F1Check(
+                    label:
+                        'I have read the terms and the privacy policy. '
+                        '${widget.company.isEmpty ? '' : 'For myself and ${widget.company}, '}'
+                        'I agree to the terms.',
+                    value: _read,
+                    onChanged: (v) {
+                      if (!_busy) setState(() => _read = v);
+                    },
+                  ),
+                  if (_error case final error?) ...[
+                    const SizedBox(height: 12),
+                    F1Notice(title: error, kind: F1NoticeKind.error),
                   ],
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: F1Link(
-                    'Read the full terms of service',
-                    onTap: widget.onTerms,
+                  const SizedBox(height: 16),
+                  F1Button(
+                    'Agree and continue',
+                    loading: _busy,
+                    onPressed: _read ? _agree : null,
                   ),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: F1Link(
-                    'Read the privacy policy',
-                    onTap: widget.onPrivacy,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                F1Check(
-                  label:
-                      'I have read the terms and the privacy policy. '
-                      '${widget.company.isEmpty ? '' : 'For myself and ${widget.company}, '}'
-                      'I agree to the terms.',
-                  value: _read,
-                  onChanged: (v) {
-                    if (!_busy) setState(() => _read = v);
-                  },
-                ),
-                if (_error case final error?) ...[
                   const SizedBox(height: 12),
-                  F1Notice(title: error, kind: F1NoticeKind.error),
+                  Text(
+                    'If you disagree with anything, write to us first.',
+                    style: F1Text.sub,
+                    textAlign: TextAlign.center,
+                  ),
+                  Center(
+                    child: F1Link('support@fleet1.in', onTap: widget.onSupport),
+                  ),
                 ],
-                const SizedBox(height: 16),
-                F1Button(
-                  'Agree and continue',
-                  loading: _busy,
-                  onPressed: _read ? _agree : null,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'If you disagree with anything, write to us first.',
-                  style: F1Text.sub,
-                  textAlign: TextAlign.center,
-                ),
-                Center(
-                  child: F1Link('support@fleet1.in', onTap: widget.onSupport),
-                ),
-              ],
+              ),
             ),
           ),
         ],

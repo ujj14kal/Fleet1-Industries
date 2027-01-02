@@ -14,8 +14,13 @@ class IndustryTerms extends StatelessWidget {
     points: const [
       (
         'The transporter is responsible for your goods',
-        'It answers for all loss, theft, damage or shortage, from loading '
-            'until delivery.',
+        'It answers for all loss, theft or shortage, and for goods **damaged '
+            'during the trip**, from loading until delivery.',
+      ),
+      (
+        'Goods already damaged when loaded are your loss',
+        'Your business bears that loss, not the transporter. Check your goods '
+            'and take photos before loading.',
       ),
       (
         'FLEET1 is not responsible for any loss',
