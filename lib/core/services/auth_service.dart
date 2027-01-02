@@ -13,6 +13,7 @@ import '../../shared/widgets/async_load.dart' show together;
 import '../push/app_push.dart';
 import '../models/industry_models.dart' show TeamRole;
 import '../models/profile_model.dart';
+import '../../features/terms/terms_page.dart' show Terms;
 import '../repositories/backend_call.dart';
 import '../repositories/industry_repository.dart';
 import 'booking_draft.dart';
@@ -283,6 +284,23 @@ class AuthService {
     if (profile.value?.id == now.id) _putCompany(company);
   }
 
+  /// Agrees to the terms that were on the screen.
+  static Future<void> agreeToTerms() async {
+    final version = profile.value!.terms.version;
+    if (!AppConfig.useSampleData) {
+      await _ask(
+        'agree_to_terms',
+        () => _client.rpc<dynamic>(
+          'agree_to_terms',
+          params: {'p_version': version},
+        ),
+      );
+    }
+    final changed = profile.value?.change(terms: Terms(version: version));
+    if (AppConfig.useSampleData) SampleStore.instance.profile = changed;
+    profile.value = changed;
+  }
+
   static DateTime _companyAt = DateTime(0);
 
   static Future<CompanyProfile> _loadCompany() async {
@@ -317,6 +335,9 @@ class AuthService {
 
   /// Company and role come from the server's membership table, never the phone.
   static Future<ProfileModel> _loadProfile(String userId) async {
+    final terms = _ask('my_terms', () => _client.rpc<dynamic>('my_terms'));
+    // Waited for below; a failure of the others must not leave it unheard.
+    terms.ignore();
     final (member, details) = await together(
       _ask(
         'my_company',
@@ -346,6 +367,7 @@ class AuthService {
       {...details, 'role': 'manufacturer', 'company_name': company!['name']},
       teamRole: TeamRole.values.byName(member!['role'] as String),
       company: await _loadCompany(),
+      terms: Terms.fromJson(_map(await terms)),
     );
   }
 

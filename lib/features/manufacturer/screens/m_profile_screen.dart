@@ -218,6 +218,12 @@ class _MProfileTabState extends State<MProfileTab> {
                 ),
               _open(
                 F1Icons.settings,
+                'Terms of service',
+                'Who is responsible for what',
+                () => openTerms(context),
+              ),
+              _open(
+                F1Icons.settings,
                 'Privacy policy',
                 'What is stored, and why',
                 () => openPrivacyPolicy(context),

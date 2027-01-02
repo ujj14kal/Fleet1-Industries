@@ -5,7 +5,9 @@ import 'package:fleet1_app/core/data/sample_store.dart';
 import 'package:fleet1_app/core/repositories/industry_repository.dart';
 import 'package:fleet1_app/core/repositories/sample_industry_repository.dart';
 import 'package:fleet1_app/core/router/app_router.dart';
+import 'package:fleet1_app/core/services/auth_service.dart';
 import 'package:fleet1_app/core/theme/app_theme.dart';
+import 'package:fleet1_app/features/terms/terms_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -59,6 +61,12 @@ void main() {
       final edge = GlobalKey();
       final [route, ...rest] = shot.split('@');
       if (!kit) {
+        // The page that comes before everything else.
+        AuthService.profile.value = route.endsWith('/terms')
+            ? SampleStore.instance.profile!.change(
+                terms: const Terms(agreed: false),
+              )
+            : null;
         appRouter.go(
           route
               .replaceFirst(

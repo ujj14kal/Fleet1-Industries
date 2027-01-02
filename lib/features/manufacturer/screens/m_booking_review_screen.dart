@@ -8,6 +8,7 @@ import '../../../core/services/auth_service.dart';
 import '../../../design/design.dart';
 import '../../../shared/constants/truck_catalogue.dart';
 import '../../../shared/widgets/industry_widgets.dart';
+import 'm_insure.dart';
 import 'm_edit_profile_screen.dart';
 import 'm_shipment_cancel.dart';
 import '../../../core/errors/error_report.dart';
@@ -368,6 +369,16 @@ class _MBookingReviewScreenState extends State<MBookingReviewScreen> {
                     ),
                   ],
                   if (!_isChange) ...[
+                    if (widget.again != null &&
+                        needsEway(
+                          b['goods_value'] as int?,
+                          b['eway_bill'] as String?,
+                        )) ...[
+                      const SizedBox(height: 16),
+                      const EwayNotice(),
+                    ],
+                    const SizedBox(height: 16),
+                    InsureNotice(b['goods_value'] as int?),
                     const SizedBox(height: 16),
                     const NoCancelling(),
                   ],

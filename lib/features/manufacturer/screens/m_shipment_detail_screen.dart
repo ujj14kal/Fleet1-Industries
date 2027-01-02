@@ -201,6 +201,16 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             body: refused.message,
             kind: F1NoticeKind.warn,
           ),
+        // Only while it can still be put right.
+        if (_proof case final proof?
+            when DateTime.now().difference(proof.deliveredAt).inDays < 3)
+          const F1Notice(
+            title: 'Is anything damaged or missing?',
+            body:
+                'Report it at once with photos, and tell your insurer. The '
+                'transporter is responsible for goods damaged during the trip, '
+                'not FLEET1.',
+          ),
         if (s.isAskedToCancel) ShipmentCancelling(shipment: s),
         if (_code case final code?)
           _CodeCard(key: ValueKey(code.code), shipment: s, code: code),
@@ -601,6 +611,10 @@ class _CodeCardState extends State<_CodeCard> {
             title:
                 'Do not tell the driver this code before the goods arrive at '
                 'the destination',
+            body:
+                'First count and check the goods. If something is damaged or '
+                'missing, tell the driver to note it and take photos. The code '
+                'confirms the delivery.',
             kind: F1NoticeKind.warn,
           ),
         ],

@@ -21,6 +21,7 @@ import '../../features/auth/forgot_password_screen.dart';
 import '../../features/auth/opening/opening.dart';
 import '../../features/support/api_requests_screen.dart';
 import '../../features/support/support_screens.dart';
+import '../../features/terms/industry_terms.dart';
 import '../models/shipment_model.dart';
 import '../repositories/industry_repository.dart';
 import '../repositories/request_key.dart';
@@ -50,6 +51,15 @@ SupportKit get _supportKit => SupportKit(
 final appRouter = GoRouter(
   navigatorKey: rootKey,
   initialLocation: '/splash',
+  // Who has not agreed to the terms sees only them, whatever was asked for.
+  refreshListenable: AuthService.profile,
+  redirect: (_, state) {
+    final me = AuthService.profile.value, path = state.uri.path;
+    if (me != null && !me.terms.agreed) {
+      return path.startsWith('/m/') ? '/terms' : null;
+    }
+    return path == '/terms' ? (me == null ? '/login' : '/m/home') : null;
+  },
   // An address that is no page, for example from an old notification.
   onException: (_, state, router) {
     noteError(
@@ -75,6 +85,8 @@ final appRouter = GoRouter(
       path: '/intro',
       pageBuilder: (_, _) => const OpeningPage(SplashScreen(welcome: true)),
     ),
+
+    GoRoute(path: '/terms', builder: (_, _) => const IndustryTerms()),
 
     // ── Shipment confirmation (outside shell) ─────────────
     GoRoute(

@@ -1,3 +1,4 @@
+import 'package:fleet1_app/features/terms/terms_page.dart';
 import 'package:fleet1_app/core/data/sample_store.dart';
 import 'package:fleet1_app/core/repositories/industry_repository.dart';
 import 'package:fleet1_app/core/repositories/sample_industry_repository.dart';
@@ -247,4 +248,24 @@ void main() {
       expect(problems, isEmpty, reason: problems.join('\n'));
     });
   }
+
+  testWidgets('the terms come first, whatever was asked for', (tester) async {
+    await open(tester, '/login');
+    final me = SampleStore.instance.profile!;
+    AuthService.profile.value = me.change(
+      terms: const Terms(version: '2027-01-02', agreed: false),
+    );
+    appRouter.go('/m/team');
+    await tester.pumpAndSettle();
+    expect(find.text('Before you start'), findsOneWidget);
+    expect(find.text('support@fleet1.in'), findsOneWidget);
+    expect(find.text('FLEET1 is not responsible for any loss'), findsOneWidget);
+    await press(tester, 'Agree and continue');
+    expect(AuthService.profile.value!.terms.agreed, isFalse);
+    await tap(tester, find.byType(F1Check));
+    await press(tester, 'Agree and continue');
+    expect(AuthService.profile.value!.terms.agreed, isTrue);
+    expect(place, '/m/home');
+    await close(tester);
+  });
 }
