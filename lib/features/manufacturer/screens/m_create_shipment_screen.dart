@@ -28,6 +28,7 @@ import '../account/account_parts.dart' show confirmSheet;
 import 'm_booking_review_screen.dart';
 import 'm_check_company_screen.dart';
 import 'm_edit_profile_screen.dart' show tenDigits;
+import 'm_rebook.dart' show tomorrow;
 import '../../../core/errors/error_report.dart';
 
 /// Every package gets its own QR tag, so keep one booking to a sane size.
@@ -46,12 +47,17 @@ class MCreateTab extends StatefulWidget {
   /// The booking to change, as the person saw it. Null for a new one. The page
   /// then pops with the changed shipment, or with why it was not changed.
   final ShipmentModel? editing;
+
+  /// An old booking to make again, with changes. The page then pops with the
+  /// new shipment.
+  final ShipmentModel? again;
   const MCreateTab({
     super.key,
     this.initialLoadType,
     this.initialFrom,
     this.initialTo,
     this.editing,
+    this.again,
   });
   @override
   State<MCreateTab> createState() => _MCreateTabState();
@@ -298,8 +304,9 @@ class _MCreateTabState extends State<MCreateTab> {
   void initState() {
     super.initState();
     _life = AppLifecycleListener(onHide: _keep);
-    if (widget.editing case final s?) {
+    if (widget.editing ?? widget.again case final s?) {
       _fillFrom(s);
+      if (widget.again != null) _newTrip();
       _before = _booking();
     } else {
       _pickup.useMe();
@@ -332,7 +339,7 @@ class _MCreateTabState extends State<MCreateTab> {
 
   void _keep() {
     final me = AuthService.profile.value;
-    if (widget.editing != null || _sent || me == null || !_begun) return;
+    if (_ownPage || _sent || me == null || !_begun) return;
     BookingDraft.save(me.id, _form());
   }
 
@@ -371,6 +378,16 @@ class _MCreateTabState extends State<MCreateTab> {
       // A trip asked for on the home page replaces only the addresses.
       _putStartingValues(asked.$1, asked.$2, asked.$3);
     });
+  }
+
+  /// A page of its own, not the tab: nothing of it is kept on the phone.
+  bool get _ownPage => widget.editing != null || widget.again != null;
+
+  /// What belongs to the old trip only.
+  void _newTrip() {
+    _eway.clear();
+    _pickupDate = tomorrow();
+    _dateText.text = formatDate(_pickupDate!);
   }
 
   void _fillFrom(ShipmentModel s) {
@@ -448,7 +465,9 @@ class _MCreateTabState extends State<MCreateTab> {
       final leave = await confirmSheet(
         context,
         title: 'Leave without saving?',
-        body: 'Your changes to this booking will be lost.',
+        body: widget.again == null
+            ? 'Your changes to this booking will be lost.'
+            : 'Nothing is booked yet, and your changes will be lost.',
         stay: 'Stay',
         go: 'Leave',
       );
@@ -799,7 +818,7 @@ class _MCreateTabState extends State<MCreateTab> {
           booking: booking,
           editing: old,
           changed: changed,
-          recheck: old != null
+          recheck: _ownPage
               ? null
               : () {
                   _sent = true;
@@ -809,7 +828,7 @@ class _MCreateTabState extends State<MCreateTab> {
         ),
       ),
     );
-    if (old != null) {
+    if (_ownPage) {
       if (result != null && mounted) Navigator.pop(context, result);
       return;
     }
@@ -928,7 +947,7 @@ class _MCreateTabState extends State<MCreateTab> {
 
   /// Something is filled in, so there is something to clear.
   bool get _begun =>
-      widget.editing == null &&
+      !_ownPage &&
       (_truckId != null ||
           _pickupDate != null ||
           [
@@ -990,9 +1009,9 @@ class _MCreateTabState extends State<MCreateTab> {
     return _PhoneBack(
       onBack: _step > 0
           ? _back
-          : widget.editing == null
-          ? null
-          : _leave,
+          : _ownPage
+          ? _leave
+          : null,
       child: Scaffold(
         backgroundColor: F1Colors.background,
         body: Column(
@@ -1028,9 +1047,9 @@ class _MCreateTabState extends State<MCreateTab> {
   Widget _header() => F1Header.bar(
     title: switch (widget.editing) {
       final s? => 'Change ${s.displayCode}',
-      null => 'New shipment',
+      null => widget.again == null ? 'New shipment' : 'Book this again',
     },
-    onBack: widget.editing == null ? null : _leave,
+    onBack: _ownPage ? _leave : null,
     subtitle: 'Step ${_step + 1} of 4 · ${_steps[_step]}',
     child: Stack(
       children: [
@@ -1094,7 +1113,7 @@ class _MCreateTabState extends State<MCreateTab> {
       sub: sub,
       onBack: _step == 0 ? null : _back,
       // The tab bar sits underneath, except when a booking is changed.
-      safeBottom: widget.editing != null,
+      safeBottom: _ownPage,
       action: F1Button.go(
         _step == 3 ? 'Review' : 'Next',
         expand: false,
@@ -1241,7 +1260,7 @@ class _MCreateTabState extends State<MCreateTab> {
       placeholder: 'Choose a date',
       onTap: _pickDate,
     ),
-    if (_pickup.saved == null && widget.editing == null) ...[
+    if (_pickup.saved == null && !_ownPage) ...[
       _gap,
       _saveCheck(_pickup, 'Save this pickup location'),
     ],
@@ -1258,7 +1277,7 @@ class _MCreateTabState extends State<MCreateTab> {
     _name(_delivery, 'Receiver name'),
     _gap,
     _phone(_delivery, last: true),
-    if (_delivery.saved == null && widget.editing == null) ...[
+    if (_delivery.saved == null && !_ownPage) ...[
       _gap,
       _saveCheck(_delivery, 'Save this receiver'),
     ],

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/models/shipment_model.dart';
 import '../../../design/design.dart';
+import 'm_shipment_cancel.dart';
 
 /// Shown right after a booking is made.
 class ShipmentConfirmationScreen extends StatelessWidget {
@@ -78,6 +79,8 @@ class ShipmentConfirmationScreen extends StatelessWidget {
                     'Billing and payments page.',
                     style: F1Text.body.copyWith(color: F1Colors.ink2),
                   ),
+                  const SizedBox(height: 16),
+                  NoCancelling(code: shipment.displayCode),
                   const SizedBox(height: 20),
                   F1Button.go(
                     'Track it',

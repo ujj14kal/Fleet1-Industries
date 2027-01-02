@@ -123,13 +123,6 @@ abstract interface class IndustryRepository {
     String key,
   );
 
-  /// Customers never cancel by themselves: FLEET1 decides.
-  Future<void> requestCancellation(
-    String shipmentId,
-    String reason,
-    String key,
-  );
-
   Future<PageOf<ShipmentModel>> listShipments({
     ShipmentGroup group = ShipmentGroup.all,
     String search = '',

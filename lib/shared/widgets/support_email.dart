@@ -28,11 +28,21 @@ Future<void> openPrivacyPolicy(BuildContext context) async {
 }
 
 /// Opens the phone's email app, or says the address when there is none.
-Future<void> writeEmail(BuildContext context, String address) async {
+Future<void> writeEmail(
+  BuildContext context,
+  String address, {
+  String? subject,
+}) async {
   var opened = false;
   try {
     opened = await launchUrl(
-      Uri(scheme: 'mailto', path: address),
+      Uri(
+        scheme: 'mailto',
+        path: address,
+        query: subject == null
+            ? null
+            : 'subject=${Uri.encodeComponent(subject)}',
+      ),
       mode: LaunchMode.externalApplication,
     );
   } catch (e, s) {

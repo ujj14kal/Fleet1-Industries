@@ -10,6 +10,7 @@ import '../../../shared/widgets/support_email.dart';
 import '../account/account_parts.dart';
 import 'm_check_company_screen.dart';
 import 'm_edit_profile_screen.dart';
+import 'm_order_history.dart';
 import '../../../core/errors/error_report.dart';
 
 class MProfileTab extends StatefulWidget {
@@ -134,89 +135,99 @@ class _MProfileTabState extends State<MProfileTab> {
           F1Fact(label, value == null || value.isEmpty ? 'Not added' : value),
       ],
     );
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-      children: [
-        if (!p.company.isComplete) ...[
-          ProfileBanner(p, onOpen: p.isOwner ? _edit : null),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!p.company.isComplete) ...[
+            ProfileBanner(p, onOpen: p.isOwner ? _edit : null),
+            const SizedBox(height: 18),
+          ],
+          const OrderHistory(),
           const SizedBox(height: 18),
-        ],
-        F1ListHead('Contact', link: 'Edit', onLink: _edit),
-        facts([('Full name', p.fullName), ('Phone', _spaced(p.phone))]),
-        const SizedBox(height: 9),
-        F1ListHead(
-          'Company on bills',
-          link: p.isOwner ? 'Edit' : null,
-          onLink: p.isOwner ? _edit : null,
-        ),
-        CompanyOnBills(p),
-        const SizedBox(height: 18),
-        F1Panel(
-          padding: EdgeInsets.zero,
-          zones: [
-            _open(
-              F1Icons.location,
-              'Saved locations',
-              'Pickup and delivery',
-              () {
-                context.push('/m/locations');
-              },
-            ),
-            if (p.isOwner)
-              _open(F1Icons.profile, 'Team', 'Who can use this account', () {
-                context.push('/m/team');
-              }),
-            F1Row(
-              leading: const _BillIcon(),
-              title: 'Billing and payments',
-              sub: 'Invoices to pay and past payments',
-              onTap: () => context.push('/m/billing'),
-            ),
-            F1Row(
-              leading: const _BillIcon(),
-              title: 'Your quotation',
-              sub: 'Agreed prices and the PDF',
-              onTap: () => context.push('/m/quotation'),
-            ),
-            _open(F1Icons.bell, 'Notifications', 'News of your shipments', () {
-              context.push('/m/notifications');
-            }),
-          ],
-        ),
-        const SizedBox(height: 18),
-        F1Panel(
-          padding: EdgeInsets.zero,
-          zones: [
-            _open(
-              F1Icons.alert,
-              'Report an issue',
-              'Tell FLEET1 what is wrong',
-              () => context.push('/m/support/new'),
-            ),
-            _open(
-              F1Icons.settings,
-              'Help and support',
-              'Your issues, and the answers from FLEET1',
-              () => context.push('/m/support'),
-            ),
-            if (_usesApi)
+          F1ListHead('Contact', link: 'Edit', onLink: _edit),
+          facts([('Full name', p.fullName), ('Phone', _spaced(p.phone))]),
+          const SizedBox(height: 9),
+          F1ListHead(
+            'Company on bills',
+            link: p.isOwner ? 'Edit' : null,
+            onLink: p.isOwner ? _edit : null,
+          ),
+          CompanyOnBills(p),
+          const SizedBox(height: 18),
+          F1Panel(
+            padding: EdgeInsets.zero,
+            zones: [
               _open(
-                F1Icons.units,
-                'API requests',
-                'What your own system sent, and what went wrong',
-                () => context.push('/m/api-requests'),
+                F1Icons.location,
+                'Saved locations',
+                'Pickup and delivery',
+                () {
+                  context.push('/m/locations');
+                },
               ),
-            _open(
-              F1Icons.settings,
-              'Privacy policy',
-              'What is stored, and why',
-              () => openPrivacyPolicy(context),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        _signOutButton,
-      ],
+              if (p.isOwner)
+                _open(F1Icons.profile, 'Team', 'Who can use this account', () {
+                  context.push('/m/team');
+                }),
+              F1Row(
+                leading: const _BillIcon(),
+                title: 'Billing and payments',
+                sub: 'Invoices to pay and past payments',
+                onTap: () => context.push('/m/billing'),
+              ),
+              F1Row(
+                leading: const _BillIcon(),
+                title: 'Your quotation',
+                sub: 'Agreed prices and the PDF',
+                onTap: () => context.push('/m/quotation'),
+              ),
+              _open(
+                F1Icons.bell,
+                'Notifications',
+                'News of your shipments',
+                () {
+                  context.push('/m/notifications');
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          F1Panel(
+            padding: EdgeInsets.zero,
+            zones: [
+              _open(
+                F1Icons.alert,
+                'Report an issue',
+                'Tell FLEET1 what is wrong',
+                () => context.push('/m/support/new'),
+              ),
+              _open(
+                F1Icons.settings,
+                'Help and support',
+                'Your issues, and the answers from FLEET1',
+                () => context.push('/m/support'),
+              ),
+              if (_usesApi)
+                _open(
+                  F1Icons.units,
+                  'API requests',
+                  'What your own system sent, and what went wrong',
+                  () => context.push('/m/api-requests'),
+                ),
+              _open(
+                F1Icons.settings,
+                'Privacy policy',
+                'What is stored, and why',
+                () => openPrivacyPolicy(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _signOutButton,
+        ],
+      ),
     );
   }
 

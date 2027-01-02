@@ -129,20 +129,6 @@ class SupabaseIndustryRepository implements IndustryRepository {
     return s;
   }
 
-  @override
-  Future<void> requestCancellation(
-    String shipmentId,
-    String reason,
-    String key,
-  ) async {
-    await _rpc('request_cancellation', {
-      'p_shipment_id': shipmentId,
-      'p_reason': reason,
-      'p_key': key,
-    });
-    _changed();
-  }
-
   // ── Shipments ────────────────────────────────────────────
   @override
   Future<PageOf<ShipmentModel>> listShipments({

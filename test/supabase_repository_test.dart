@@ -478,14 +478,6 @@ void main() {
       'action': 'quote',
       'booking': {'quantity': 2},
     });
-    answer = (_) => json({'id': 's'});
-    await repo.requestCancellation('s', 'Order changed', 'k');
-    expect(requests.last.url.path, endsWith('/rpc/request_cancellation'));
-    expect(jsonDecode(requests.last.body), {
-      'p_shipment_id': 's',
-      'p_reason': 'Order changed',
-      'p_key': 'k',
-    });
     answer = (_) => json({
       'polyline': r'_p~iF~ps|U_ulLnnqC_mqNvxq`@',
       'km': 1400,

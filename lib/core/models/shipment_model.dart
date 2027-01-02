@@ -46,8 +46,6 @@ class ShipmentModel {
   final DateTime? cancelAskedAt;
   final String? cancelRequestId;
 
-  /// False from an older server, which cannot take such a request.
-  final bool takesCancelRequests;
   final String? truckNumber;
   final String? driverName;
   final String? driverPhone;
@@ -102,7 +100,6 @@ class ShipmentModel {
     this.quote,
     this.cancelAskedAt,
     this.cancelRequestId,
-    this.takesCancelRequests = false,
     this.truckNumber,
     this.driverName,
     this.driverPhone,
@@ -160,7 +157,6 @@ class ShipmentModel {
           ),
     cancelAskedAt: DateTime.tryParse(json['cancel_asked_at']?.toString() ?? ''),
     cancelRequestId: json['cancel_request_id'] as String?,
-    takesCancelRequests: json.containsKey('cancel_asked_at'),
     truckNumber: json['truck_number'] as String?,
     driverName: json['driver_name'] as String?,
     driverPhone: json['driver_phone'] as String?,
@@ -183,10 +179,8 @@ class ShipmentModel {
 
   bool get isDelivered => status == 'delivered';
 
-  bool get _notPickedUp => status == 'pending' || status == 'assigned';
-  bool get isAskedToCancel => _notPickedUp && cancelAskedAt != null;
-  bool get canAskToCancel =>
-      takesCancelRequests && _notPickedUp && cancelAskedAt == null;
+  bool get isBeforePickup => status == 'pending' || status == 'assigned';
+  bool get isAskedToCancel => isBeforePickup && cancelAskedAt != null;
 
   /// The truck is driving to the pickup.
   bool get isComing =>

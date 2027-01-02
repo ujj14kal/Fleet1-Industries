@@ -16,6 +16,7 @@ import '../../../shared/widgets/fresh_when_seen.dart';
 import '../../../shared/widgets/industry_widgets.dart'
     show formatDate, formatKg, formatRupees, goBack;
 import 'm_create_shipment_screen.dart';
+import 'm_rebook.dart';
 import 'm_shipment_cancel.dart';
 import 'm_shipment_parts.dart';
 import '../../../core/errors/error_report.dart';
@@ -200,7 +201,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             body: refused.message,
             kind: F1NoticeKind.warn,
           ),
-        if (s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
+        if (s.isAskedToCancel) ShipmentCancelling(shipment: s),
         if (_code case final code?)
           _CodeCard(key: ValueKey(code.code), shipment: s, code: code),
         if (s.truckNumber != null)
@@ -218,6 +219,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
             'Track truck',
             onPressed: () => context.go('/m/tracking?id=${s.id}'),
           ),
+        RebookButton(s),
         F1Button(
           'Report an issue',
           kind: F1ButtonKind.ghost,
@@ -378,7 +380,7 @@ class _MShipmentDetailScreenState extends State<MShipmentDetailScreen>
           if (s.driverName != null) F1Fact('Driver', s.driverName!),
           if (s.driverPhone != null) F1Fact('Driver phone', s.driverPhone!),
         ]),
-        if (!s.isAskedToCancel) ShipmentCancelRequest(shipment: s),
+        if (!s.isAskedToCancel) ShipmentCancelling(shipment: s),
       ],
     );
   }
