@@ -18,6 +18,12 @@ final store = SampleStore.instance;
 
 class _Repository extends SampleIndustryRepository {
   bool offline = false, noTotals = false, noMorePages = false;
+  bool noPhotos = false;
+
+  @override
+  Future<Uint8List> damagePhoto(String path) async =>
+      noPhotos ? throw TimeoutException('offline') : super.damagePhoto(path);
+
   Completer<void>? wait;
   final groups = <ShipmentGroup>[];
   DeliveryCode? code;
@@ -321,6 +327,34 @@ void main() {
       expect(find.text('Track truck'), findsNothing);
       expect(find.text('Available after delivery'), findsOneWidget);
       expect(find.text('Comes after delivery'), findsOneWidget);
+    });
+
+    testWidgets('goods damaged before loading, with photos', (tester) async {
+      await open(tester, '/m/shipment/${store.damage.keys.single}');
+      expect(find.text('Goods damaged before loading'), findsOneWidget);
+      expect(find.text('2 of 30 packages damaged'), findsOneWidget);
+      expect(find.text('Packages 4, 11'), findsOneWidget);
+      await tap(tester, find.bySemanticsLabel('Photo 2 of the damage'));
+      expect(find.text('Photo of the damage'), findsOneWidget);
+    });
+
+    testWidgets('a booking without a report has no damage card', (
+      tester,
+    ) async {
+      await open(tester, '/m/shipment/${store.shipments.first.id}');
+      expect(find.text('Goods damaged before loading'), findsNothing);
+    });
+
+    testWidgets('a damage photo that fails can be loaded again', (
+      tester,
+    ) async {
+      repo.noPhotos = true;
+      await open(tester, '/m/shipment/${store.damage.keys.single}');
+      expect(find.text('Load the photo again'), findsNWidgets(2));
+      repo.noPhotos = false;
+      await tap(tester, find.text('Load the photo again').first);
+      expect(find.text('Load the photo again'), findsOneWidget);
+      expect(find.bySemanticsLabel('Photo 1 of the damage'), findsOneWidget);
     });
 
     testWidgets('proof and invoice open after delivery', (tester) async {

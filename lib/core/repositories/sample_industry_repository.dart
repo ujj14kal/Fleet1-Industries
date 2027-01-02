@@ -7,6 +7,7 @@ import '../../features/support/api_requests.dart';
 import '../../features/support/support.dart';
 import '../../shared/constants/cities.dart';
 import '../data/sample_roads.dart';
+import '../data/sample_photo.dart';
 import '../data/sample_store.dart';
 import '../models/industry_models.dart';
 import '../models/order_transporter.dart';
@@ -231,6 +232,13 @@ class SampleIndustryRepository implements IndustryRepository {
 
   @override
   Future<Uint8List> proofPhoto(String path) async => Uint8List(0);
+
+  @override
+  Future<List<DamageReport>> getDamageReports(String shipmentId) async =>
+      _store.damage[shipmentId] ?? const [];
+
+  @override
+  Future<Uint8List> damagePhoto(String path) async => sampleDamagePhoto;
 
   /// Nothing changes by itself in the sample version.
   @override
